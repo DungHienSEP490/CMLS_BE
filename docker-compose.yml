@@ -13,10 +13,8 @@ services:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - cmls_pg_data:/var/lib/postgresql/data
-      - ./src/main/resources/db/migration/V1__init_cmls_schema.sql:/docker-entrypoint-initdb.d/01_init_cmls_schema.sql:ro
-      - ./src/main/resources/db/migration/V2__seed_vietnam_mock_data.sql:/docker-entrypoint-initdb.d/02_seed_vietnam_mock_data.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cmls_app} -d ${POSTGRES_DB:-cmls}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cmls_app} -d ${POSTGRES_DB:-cmls}" ]
       interval: 10s
       timeout: 5s
       retries: 5
