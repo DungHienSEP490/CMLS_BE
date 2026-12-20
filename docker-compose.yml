@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cmls-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cmls}
+      POSTGRES_USER: ${POSTGRES_USER:-cmls_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cmls_dev_password}
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - cmls_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cmls_app} -d ${POSTGRES_DB:-cmls}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  cmls_pg_data:
