@@ -11,6 +11,7 @@ import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.repository.AuditLogRepository;
 import com.fpt.cmls.modules.user.repository.UserRepository;
+import com.fpt.cmls.modules.user.service.impl.AuditLogServiceImpl;
 import com.fpt.cmls.security.AuthenticatedUser;
 import com.fpt.cmls.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class AuditLogServiceTest {
     private CurrentUserProvider currentUserProvider;
 
     @InjectMocks
-    private AuditLogService auditLogService;
+    private AuditLogServiceImpl auditLogService;
 
     @Test
     void record_withAuthenticatedActor_savesAppendOnlyAuditLog() {

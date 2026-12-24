@@ -19,6 +19,7 @@ import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
 import com.fpt.cmls.modules.user.repository.UserRepository;
+import com.fpt.cmls.modules.user.service.impl.UserServiceImpl;
 import com.fpt.cmls.security.AuthenticatedUser;
 import com.fpt.cmls.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
@@ -69,7 +70,7 @@ class UserServiceTest {
     private AuditLogService auditLogService;
 
     @InjectMocks
-    private UserService userService;
+    private UserServiceImpl userService;
 
     private static AuthenticatedUser mockAdmin() {
         return AuthenticatedUser.fromJwtClaims(1L, "admin", "Nguyễn Văn Dũng", UserRole.ADMIN);
