@@ -1,0 +1,132 @@
+package com.fpt.cmls.modules.customer.service;
+
+import com.fpt.cmls.common.dto.PageResponse;
+import com.fpt.cmls.common.exception.BusinessException;
+import com.fpt.cmls.common.exception.ErrorCode;
+import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.model.entity.Customer;
+import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
+import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
+import com.fpt.cmls.modules.customer.repository.CustomerRepository;
+import jakarta.persistence.criteria.Predicate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+public class CustomerService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "customerCode",
+            "name",
+            "tier",
+            "creditLimit",
+            "currentDebt",
+            "paymentTermDays",
+            "status",
+            "createdAt",
+            "updatedAt"
+    );
+
+    private final CustomerRepository customerRepository;
+
+    @Transactional(readOnly = true)
+    public PageResponse<CustomerListItemResponse> getCustomers(
+            String search,
+            CustomerTier tier,
+            CustomerStatus status,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        String normalizedSortBy = (sortBy == null || sortBy.isBlank()) ? "createdAt" : sortBy.trim();
+        if (!ALLOWED_SORT_FIELDS.contains(normalizedSortBy)) {
+            throw new BusinessException(
+                    ErrorCode.INVALID_REQUEST,
+                    String.format("Trường sắp xếp '%s' không được hỗ trợ", normalizedSortBy)
+            );
+        }
+
+        Sort.Direction direction = parseSortDirection(sortDir);
+        Pageable pageable = PageRequest.of(page, size, Sort.by(direction, normalizedSortBy));
+
+        Specification<Customer> specification = buildFilterSpecification(search, tier, status);
+        Page<Customer> customerPage = customerRepository.findAll(specification, pageable);
+
+        return PageResponse.from(customerPage, CustomerListItemResponse::from);
+    }
+
+    private Sort.Direction parseSortDirection(String sortDir) {
+        if (sortDir == null || sortDir.isBlank()) {
+            return Sort.Direction.DESC;
+        }
+        String normalized = sortDir.trim().toUpperCase(Locale.ROOT);
+        return switch (normalized) {
+            case "ASC" -> Sort.Direction.ASC;
+            case "DESC" -> Sort.Direction.DESC;
+            default -> throw new BusinessException(
+                    ErrorCode.INVALID_REQUEST,
+                    String.format("Chiều sắp xếp '%s' không hợp lệ (chỉ chấp nhận 'asc' hoặc 'desc')", sortDir)
+            );
+        };
+    }
+
+    private Specification<Customer> buildFilterSpecification(
+            String search,
+            CustomerTier tier,
+            CustomerStatus status
+    ) {
+        return (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (tier != null) {
+                predicates.add(cb.equal(root.get("tier"), tier));
+            }
+
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+
+            if (search != null && !search.isBlank()) {
+                String pattern = "%" + escapeLikePattern(search.trim().toLowerCase(Locale.ROOT)) + "%";
+                Predicate matchCode = cb.like(cb.lower(root.get("customerCode")), pattern, '\\');
+                Predicate matchName = cb.like(cb.lower(root.get("name")), pattern, '\\');
+                Predicate matchCompany = cb.like(cb.lower(root.get("companyName")), pattern, '\\');
+                Predicate matchPhone = cb.like(cb.lower(root.get("phone")), pattern, '\\');
+                Predicate matchEmail = cb.like(cb.lower(root.get("email")), pattern, '\\');
+                Predicate matchTaxCode = cb.like(cb.lower(root.get("taxCode")), pattern, '\\');
+
+                predicates.add(cb.or(
+                        matchCode,
+                        matchName,
+                        matchCompany,
+                        matchPhone,
+                        matchEmail,
+                        matchTaxCode
+                ));
+            }
+
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    private String escapeLikePattern(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+    }
+}
