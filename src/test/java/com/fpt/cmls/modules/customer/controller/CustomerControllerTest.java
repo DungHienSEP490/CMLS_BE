@@ -1,0 +1,195 @@
+package com.fpt.cmls.modules.customer.controller;
+
+import com.fpt.cmls.common.dto.PageResponse;
+import com.fpt.cmls.common.exception.GlobalExceptionHandler;
+import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.service.CustomerService;
+import com.fpt.cmls.modules.user.model.enums.UserRole;
+import com.fpt.cmls.security.config.SecurityConfig;
+import com.fpt.cmls.security.jwt.JwtAccessDeniedHandler;
+import com.fpt.cmls.security.jwt.JwtAuthenticationEntryPoint;
+import com.fpt.cmls.security.jwt.JwtAuthenticationFilter;
+import com.fpt.cmls.security.jwt.JwtTokenProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = CustomerController.class)
+@Import({
+        SecurityConfig.class,
+        JwtTokenProvider.class,
+        JwtAuthenticationFilter.class,
+        JwtAuthenticationEntryPoint.class,
+        JwtAccessDeniedHandler.class,
+        GlobalExceptionHandler.class
+})
+@TestPropertySource(properties = {
+        "cmls.security.jwt.secret=Y21scy10ZXN0LWp3dC1zZWNyZXQta2V5LXdpdGgtMzItYnl0ZXMtbWluaW11bS1sZW5ndGg=",
+        "cmls.security.jwt.access-token-expiration-ms=60000",
+        "cmls.security.jwt.issuer=cmls-test"
+})
+class CustomerControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    @MockitoBean
+    private CustomerService customerService;
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ADMIN", "SALES", "ACCOUNTANT"})
+    void getCustomers_withAllowedRoles_returns200(UserRole role) throws Exception {
+        PageResponse<CustomerListItemResponse> emptyPage = PageResponse.<CustomerListItemResponse>builder()
+                .items(List.of())
+                .page(0)
+                .size(20)
+                .totalElements(0)
+                .totalPages(0)
+                .first(true)
+                .last(true)
+                .build();
+        when(customerService.getCustomers(any(), any(), any(), anyInt(), anyInt(), anyString(), anyString()))
+                .thenReturn(emptyPage);
+
+        String token = tokenFor(role);
+
+        mockMvc.perform(get("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"DRIVER", "DISPATCHER"})
+    void getCustomers_withForbiddenRoles_returns403(UserRole role) throws Exception {
+        String token = tokenFor(role);
+
+        mockMvc.perform(get("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_403_FORBIDDEN"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomers_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/customers"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_401"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomers_withInvalidTier_returns400() throws Exception {
+        String token = tokenFor(UserRole.ADMIN);
+
+        mockMvc.perform(get("/api/customers")
+                        .param("tier", "INVALID_TIER")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_REQUEST"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomers_withInvalidStatus_returns400() throws Exception {
+        String token = tokenFor(UserRole.SALES);
+
+        mockMvc.perform(get("/api/customers")
+                        .param("status", "UNKNOWN_STATUS")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_REQUEST"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomers_withNegativePage_returns400() throws Exception {
+        String token = tokenFor(UserRole.ACCOUNTANT);
+
+        mockMvc.perform(get("/api/customers")
+                        .param("page", "-1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_VALIDATION"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "101"})
+    void getCustomers_withOutOfRangeSize_returns400(String size) throws Exception {
+        String token = tokenFor(UserRole.ADMIN);
+
+        mockMvc.perform(get("/api/customers")
+                        .param("size", size)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_VALIDATION"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomers_withoutParams_usesDefaultPaginationAndSorting() throws Exception {
+        PageResponse<CustomerListItemResponse> emptyPage = PageResponse.<CustomerListItemResponse>builder()
+                .items(List.of())
+                .page(0)
+                .size(20)
+                .totalElements(0)
+                .totalPages(0)
+                .first(true)
+                .last(true)
+                .build();
+        when(customerService.getCustomers(any(), any(), any(), anyInt(), anyInt(), anyString(), anyString()))
+                .thenReturn(emptyPage);
+
+        String token = tokenFor(UserRole.SALES);
+
+        mockMvc.perform(get("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+
+        verify(customerService).getCustomers(null, null, null, 0, 20, "createdAt", "desc");
+    }
+
+    private String tokenFor(UserRole role) {
+        return jwtTokenProvider.generateAccessToken(1L, role.name().toLowerCase(), role.name(), role);
+    }
+}

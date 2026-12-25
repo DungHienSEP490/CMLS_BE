@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -124,5 +125,62 @@ class CustomerServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(ErrorCode.INVALID_REQUEST));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getCustomers_whenNoMatches_shouldReturnEmptyItemsAndZeroTotalElements() {
+        Page<Customer> emptyPage = new PageImpl<>(List.of());
+        when(customerRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(emptyPage);
+
+        PageResponse<CustomerListItemResponse> response = customerService.getCustomers(
+                "khong-ton-tai",
+                CustomerTier.RETAIL,
+                CustomerStatus.INACTIVE,
+                0,
+                20,
+                "createdAt",
+                "desc"
+        );
+
+        assertThat(response.getItems()).isEmpty();
+        assertThat(response.getTotalElements()).isZero();
+    }
+
+    @Test
+    void getCustomers_whenInvalidSortBy_shouldNotCallRepository() {
+        assertThatThrownBy(() -> customerService.getCustomers(
+                null,
+                null,
+                null,
+                0,
+                20,
+                "invalidField",
+                "desc"
+        ))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.INVALID_REQUEST));
+
+        verifyNoInteractions(customerRepository);
+    }
+
+    @Test
+    void getCustomers_whenInvalidSortDir_shouldNotCallRepository() {
+        assertThatThrownBy(() -> customerService.getCustomers(
+                null,
+                null,
+                null,
+                0,
+                20,
+                "name",
+                "up"
+        ))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.INVALID_REQUEST));
+
+        verifyNoInteractions(customerRepository);
     }
 }
