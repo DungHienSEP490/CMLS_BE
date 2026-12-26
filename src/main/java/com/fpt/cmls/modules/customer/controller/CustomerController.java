@@ -2,6 +2,7 @@ package com.fpt.cmls.modules.customer.controller;
 
 import com.fpt.cmls.common.dto.ApiResponse;
 import com.fpt.cmls.common.dto.PageResponse;
+import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
@@ -11,11 +12,13 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -70,5 +73,20 @@ public class CustomerController {
                 sortDir
         );
         return ResponseEntity.ok(ApiResponse.ok(response, "Lấy danh sách khách hàng thành công"));
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SALES', 'ACCOUNTANT')")
+    @Operation(
+            summary = "[FE-16] Xem chi tiết hồ sơ khách hàng, địa điểm giao hàng và tổng hợp công nợ",
+            description = "Trả về thông tin chi tiết khách hàng, danh sách địa điểm công trình (mặc định & đang hoạt động lên trước) và tổng hợp công nợ lũy kế từ view v_customer_debt_summary."
+    )
+    public ResponseEntity<ApiResponse<CustomerDetailResponse>> getCustomerDetail(
+            @Parameter(description = "ID khách hàng (> 0)")
+            @PathVariable
+            @Positive(message = "ID khách hàng phải lớn hơn 0") Long id
+    ) {
+        CustomerDetailResponse response = customerService.getCustomerDetail(id);
+        return ResponseEntity.ok(ApiResponse.ok(response, "Lấy chi tiết khách hàng thành công"));
     }
 }

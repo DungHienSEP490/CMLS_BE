@@ -3,10 +3,15 @@ package com.fpt.cmls.modules.customer.service;
 import com.fpt.cmls.common.dto.PageResponse;
 import com.fpt.cmls.common.exception.BusinessException;
 import com.fpt.cmls.common.exception.ErrorCode;
+import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
+import com.fpt.cmls.modules.customer.model.entity.CustomerDeliverySite;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
+import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
+import com.fpt.cmls.modules.customer.repository.CustomerDebtSummaryProjection;
+import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,10 +28,12 @@ import org.springframework.data.jpa.domain.Specification;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,6 +43,9 @@ class CustomerServiceTest {
 
     @Mock
     private CustomerRepository customerRepository;
+
+    @Mock
+    private CustomerDeliverySiteRepository customerDeliverySiteRepository;
 
     @InjectMocks
     private CustomerService customerService;
@@ -182,5 +192,112 @@ class CustomerServiceTest {
                         .isEqualTo(ErrorCode.INVALID_REQUEST));
 
         verifyNoInteractions(customerRepository);
+    }
+
+    @Test
+    void getCustomerDetail_shouldReturnProfileSitesAndDebtSummary() {
+        Customer customer = Customer.builder()
+                .id(1L)
+                .customerCode("KH-NT01")
+                .name("Nhà thầu Xây dựng Minh Phát")
+                .companyName("Công ty TNHH Xây dựng Minh Phát")
+                .taxCode("0401999001")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0913222333")
+                .creditLimit(new BigDecimal("300000000"))
+                .currentDebt(new BigDecimal("78400000"))
+                .paymentTermDays(30)
+                .status(CustomerStatus.ACTIVE)
+                .createdAt(Instant.parse("2026-12-01T01:00:00Z"))
+                .updatedAt(Instant.parse("2026-12-10T01:00:00Z"))
+                .build();
+
+        CustomerDeliverySite site = CustomerDeliverySite.builder()
+                .id(10L)
+                .customer(customer)
+                .siteName("Công trình Khu đô thị Nam Hòa Xuân")
+                .address("Lô B2-15 Đường Minh Mạng")
+                .ward("Hòa Quý")
+                .district("Ngũ Hành Sơn")
+                .province("Đà Nẵng")
+                .contactName("Anh Sơn")
+                .contactPhone("0935111222")
+                .roadAccessType(RoadAccessType.LARGE_TRUCK)
+                .isDefault(true)
+                .isActive(true)
+                .build();
+
+        CustomerDebtSummaryProjection debtProjection = mock(CustomerDebtSummaryProjection.class);
+        Instant lastPaymentDate = Instant.parse("2026-12-16T03:20:00Z");
+        when(debtProjection.getCurrentDebt()).thenReturn(new BigDecimal("78400000"));
+        when(debtProjection.getPendingCodHandoverAmount()).thenReturn(BigDecimal.ZERO);
+        when(debtProjection.getOpenOrdersUndeliveredAmount()).thenReturn(new BigDecimal("10000000"));
+        when(debtProjection.getTotalCreditExposure()).thenReturn(new BigDecimal("88400000"));
+        when(debtProjection.getCreditUtilizationPct()).thenReturn(new BigDecimal("29.47"));
+        when(debtProjection.getCreditRiskStatus()).thenReturn("NORMAL");
+        when(debtProjection.getOverdueAmount()).thenReturn(BigDecimal.ZERO);
+        when(debtProjection.getMaxOverdueDays()).thenReturn(0);
+        when(debtProjection.getIsOverdue()).thenReturn(false);
+        when(debtProjection.getLastPaymentDate()).thenReturn(lastPaymentDate);
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
+        when(customerDeliverySiteRepository.findByCustomerIdOrderByIsDefaultDescIsActiveDescIdAsc(1L))
+                .thenReturn(List.of(site));
+        when(customerRepository.findDebtSummaryByCustomerId(1L))
+                .thenReturn(Optional.of(debtProjection));
+
+        CustomerDetailResponse detail = customerService.getCustomerDetail(1L);
+
+        assertThat(detail.getId()).isEqualTo(1L);
+        assertThat(detail.getCustomerCode()).isEqualTo("KH-NT01");
+        assertThat(detail.getDeliverySites()).hasSize(1);
+        assertThat(detail.getDeliverySites().get(0).getSiteName()).isEqualTo("Công trình Khu đô thị Nam Hòa Xuân");
+        assertThat(detail.getDeliverySites().get(0).getRoadAccessType()).isEqualTo(RoadAccessType.LARGE_TRUCK);
+        assertThat(detail.getDebtSummary().getCurrentDebt()).isEqualByComparingTo("78400000");
+        assertThat(detail.getDebtSummary().getTotalCreditExposure()).isEqualByComparingTo("88400000");
+        assertThat(detail.getDebtSummary().getCreditRiskStatus()).isEqualTo("NORMAL");
+        assertThat(detail.getDebtSummary().getLastPaymentDate()).isEqualTo(lastPaymentDate);
+    }
+
+    @Test
+    void getCustomerDetail_whenNoSitesAndNoDebtViewRow_shouldReturnEmptySitesAndFallbackDebtSummary() {
+        Customer customer = Customer.builder()
+                .id(3L)
+                .customerCode("KH-KL01")
+                .name("Anh Nguyễn Văn Hùng")
+                .tier(CustomerTier.RETAIL)
+                .phone("0905777888")
+                .creditLimit(BigDecimal.ZERO)
+                .currentDebt(BigDecimal.ZERO)
+                .paymentTermDays(0)
+                .status(CustomerStatus.ACTIVE)
+                .build();
+
+        when(customerRepository.findById(3L)).thenReturn(Optional.of(customer));
+        when(customerDeliverySiteRepository.findByCustomerIdOrderByIsDefaultDescIsActiveDescIdAsc(3L))
+                .thenReturn(List.of());
+        when(customerRepository.findDebtSummaryByCustomerId(3L))
+                .thenReturn(Optional.empty());
+
+        CustomerDetailResponse detail = customerService.getCustomerDetail(3L);
+
+        assertThat(detail.getDeliverySites()).isEmpty();
+        assertThat(detail.getDebtSummary().getCurrentDebt()).isEqualByComparingTo("0");
+        assertThat(detail.getDebtSummary().getPendingCodHandoverAmount()).isEqualByComparingTo("0");
+        assertThat(detail.getDebtSummary().getOpenOrdersUndeliveredAmount()).isEqualByComparingTo("0");
+        assertThat(detail.getDebtSummary().getCreditRiskStatus()).isEqualTo("NORMAL");
+        assertThat(detail.getDebtSummary().getIsOverdue()).isFalse();
+    }
+
+    @Test
+    void getCustomerDetail_whenCustomerNotFound_shouldThrowResourceNotFoundAndNotQueryRelatedData() {
+        when(customerRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> customerService.getCustomerDetail(999L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+
+        verifyNoInteractions(customerDeliverySiteRepository);
     }
 }

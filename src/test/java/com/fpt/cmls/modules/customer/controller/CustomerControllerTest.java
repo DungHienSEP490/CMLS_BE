@@ -1,8 +1,16 @@
 package com.fpt.cmls.modules.customer.controller;
 
 import com.fpt.cmls.common.dto.PageResponse;
+import com.fpt.cmls.common.exception.BusinessException;
+import com.fpt.cmls.common.exception.ErrorCode;
 import com.fpt.cmls.common.exception.GlobalExceptionHandler;
+import com.fpt.cmls.modules.customer.dto.CustomerDebtSummaryResponse;
+import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
+import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
+import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
+import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
 import com.fpt.cmls.modules.customer.service.CustomerService;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.security.config.SecurityConfig;
@@ -22,6 +30,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -187,6 +196,91 @@ class CustomerControllerTest {
                 .andExpect(status().isOk());
 
         verify(customerService).getCustomers(null, null, null, 0, 20, "createdAt", "desc");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ADMIN", "SALES", "ACCOUNTANT"})
+    void getCustomerDetail_withAllowedRoles_returns200WithSitesAndDebtSummary(UserRole role) throws Exception {
+        CustomerDetailResponse detail = CustomerDetailResponse.builder()
+                .id(1L)
+                .customerCode("KH-NT01")
+                .name("Nhà thầu Xây dựng Minh Phát")
+                .tier(CustomerTier.CONTRACTOR)
+                .status(CustomerStatus.ACTIVE)
+                .creditLimit(new BigDecimal("300000000"))
+                .currentDebt(new BigDecimal("78400000"))
+                .deliverySites(List.of(
+                        CustomerDeliverySiteResponse.builder()
+                                .id(10L)
+                                .siteName("Công trình Khu đô thị Nam Hòa Xuân")
+                                .roadAccessType(RoadAccessType.LARGE_TRUCK)
+                                .isDefault(true)
+                                .isActive(true)
+                                .build()
+                ))
+                .debtSummary(CustomerDebtSummaryResponse.builder()
+                        .currentDebt(new BigDecimal("78400000"))
+                        .totalCreditExposure(new BigDecimal("78400000"))
+                        .creditRiskStatus("NORMAL")
+                        .isOverdue(false)
+                        .build())
+                .build();
+        when(customerService.getCustomerDetail(1L)).thenReturn(detail);
+
+        mockMvc.perform(get("/api/customers/1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.customerCode").value("KH-NT01"))
+                .andExpect(jsonPath("$.data.deliverySites[0].siteName").value("Công trình Khu đô thị Nam Hòa Xuân"))
+                .andExpect(jsonPath("$.data.debtSummary.currentDebt").value(78400000))
+                .andExpect(jsonPath("$.data.debtSummary.creditRiskStatus").value("NORMAL"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"DRIVER", "DISPATCHER"})
+    void getCustomerDetail_withForbiddenRoles_returns403(UserRole role) throws Exception {
+        mockMvc.perform(get("/api/customers/1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_403_FORBIDDEN"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomerDetail_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/customers/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_401"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void getCustomerDetail_withNonPositiveId_returns400(String id) throws Exception {
+        mockMvc.perform(get("/api/customers/" + id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_VALIDATION"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void getCustomerDetail_whenNotFound_returns404() throws Exception {
+        when(customerService.getCustomerDetail(999L))
+                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng với ID 999"));
+
+        mockMvc.perform(get("/api/customers/999")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.SALES)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_404"));
     }
 
     private String tokenFor(UserRole role) {

@@ -3,10 +3,14 @@ package com.fpt.cmls.modules.customer.service;
 import com.fpt.cmls.common.dto.PageResponse;
 import com.fpt.cmls.common.exception.BusinessException;
 import com.fpt.cmls.common.exception.ErrorCode;
+import com.fpt.cmls.modules.customer.dto.CustomerDebtSummaryResponse;
+import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
+import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
+import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +45,29 @@ public class CustomerService {
     );
 
     private final CustomerRepository customerRepository;
+    private final CustomerDeliverySiteRepository customerDeliverySiteRepository;
+
+    @Transactional(readOnly = true)
+    public CustomerDetailResponse getCustomerDetail(Long customerId) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        String.format("Không tìm thấy khách hàng với ID %d", customerId)
+                ));
+
+        List<CustomerDeliverySiteResponse> deliverySites = customerDeliverySiteRepository
+                .findByCustomerIdOrderByIsDefaultDescIsActiveDescIdAsc(customerId)
+                .stream()
+                .map(CustomerDeliverySiteResponse::from)
+                .toList();
+
+        CustomerDebtSummaryResponse debtSummary = customerRepository
+                .findDebtSummaryByCustomerId(customerId)
+                .map(CustomerDebtSummaryResponse::from)
+                .orElseGet(() -> CustomerDebtSummaryResponse.fallbackFromCustomer(customer));
+
+        return CustomerDetailResponse.from(customer, deliverySites, debtSummary);
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<CustomerListItemResponse> getCustomers(
