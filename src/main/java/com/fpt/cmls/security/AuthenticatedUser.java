@@ -44,7 +44,7 @@ public class AuthenticatedUser implements UserDetails {
                 user.getId(),
                 user.getUsername(),
                 user.getFullName(),
-                user.getRole(),
+                user.getRole().getCode(),
                 user.getStatus(),
                 user.getPasswordHash()
         );
