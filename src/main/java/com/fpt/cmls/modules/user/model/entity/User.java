@@ -1,6 +1,5 @@
 package com.fpt.cmls.modules.user.model.entity;
 
-import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -15,10 +14,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.NonNull;
 import lombok.Setter;
 import org.hibernate.annotations.DynamicUpdate;
 
@@ -56,9 +57,11 @@ public class User {
     @Column(name = "avatar_url", columnDefinition = "TEXT")
     private String avatarUrl;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 20)
-    private UserRole role;
+    @NonNull
+    @Setter(AccessLevel.NONE)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "role_id", nullable = false)
+    private Role role;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)
@@ -81,6 +84,15 @@ public class User {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /**
+     * Replaces the user's current role with an assigned role.
+     *
+     * @param role the role to assign
+     */
+    public void assignRole(@NonNull Role role) {
+        this.role = role;
+    }
 
     @PrePersist
     protected void onCreate() {
