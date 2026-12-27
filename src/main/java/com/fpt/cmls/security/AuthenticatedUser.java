@@ -1,5 +1,6 @@
 package com.fpt.cmls.security;
 
+import com.fpt.cmls.modules.user.dto.UserAccess;
 import com.fpt.cmls.modules.user.model.entity.User;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
@@ -10,9 +11,12 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 @Getter
 public class AuthenticatedUser implements UserDetails {
+
+    private static final String ROLE_PREFIX = "ROLE_";
 
     private final Long userId;
     private final String username;
@@ -30,13 +34,30 @@ public class AuthenticatedUser implements UserDetails {
             UserStatus status,
             String password
     ) {
+        this(userId, username, fullName, role, status, password, List.of());
+    }
+
+    private AuthenticatedUser(
+            Long userId,
+            String username,
+            String fullName,
+            UserRole role,
+            UserStatus status,
+            String password,
+            Collection<String> permissionCodes
+    ) {
         this.userId = userId;
         this.username = username;
         this.fullName = fullName;
         this.role = role;
         this.status = status != null ? status : UserStatus.ACTIVE;
         this.password = password;
-        this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        this.authorities = Stream.concat(
+                        Stream.of(ROLE_PREFIX + role.name()),
+                        permissionCodes.stream().filter(code -> !code.isBlank() && !code.startsWith(ROLE_PREFIX))
+                )
+                .map(SimpleGrantedAuthority::new)
+                .toList();
     }
 
     public static AuthenticatedUser fromUser(User user) {
@@ -52,6 +73,11 @@ public class AuthenticatedUser implements UserDetails {
 
     public static AuthenticatedUser fromJwtClaims(Long userId, String username, String fullName, UserRole role) {
         return new AuthenticatedUser(userId, username, fullName, role, UserStatus.ACTIVE, null);
+    }
+
+    public static AuthenticatedUser fromUserAccess(UserAccess access) {
+        return new AuthenticatedUser(access.userId(), access.username(), access.fullName(), access.role(),
+                access.status(), null, access.permissionCodes());
     }
 
     @Override

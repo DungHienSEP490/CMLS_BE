@@ -24,4 +24,22 @@ public interface RoleService {
      * @throws BusinessException if the role does not exist
      */
     List<PermissionResponse> listRolePermissions(UserRole roleCode);
+
+    /**
+     * Grants a catalog permission to a role. An existing grant is left in place.
+     *
+     * @param roleCode the system role code
+     * @param permissionCode the catalog permission code
+     * @throws BusinessException if either code is missing or unknown
+     */
+    void grantPermission(UserRole roleCode, String permissionCode);
+
+    /**
+     * Revokes a catalog permission from a role. A missing grant is a no-op.
+     *
+     * @param roleCode the system role code
+     * @param permissionCode the catalog permission code
+     * @throws BusinessException if either code is missing or unknown
+     */
+    void revokePermission(UserRole roleCode, String permissionCode);
 }
