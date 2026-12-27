@@ -3,6 +3,7 @@ package com.fpt.cmls.modules.customer.service;
 import com.fpt.cmls.common.dto.PageResponse;
 import com.fpt.cmls.common.exception.BusinessException;
 import com.fpt.cmls.common.exception.ErrorCode;
+import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
@@ -13,6 +14,11 @@ import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
 import com.fpt.cmls.modules.customer.repository.CustomerDebtSummaryProjection;
 import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
+import com.fpt.cmls.modules.user.model.entity.User;
+import com.fpt.cmls.modules.user.model.enums.UserRole;
+import com.fpt.cmls.modules.user.repository.UserRepository;
+import com.fpt.cmls.security.AuthenticatedUser;
+import com.fpt.cmls.security.CurrentUserProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -34,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -46,6 +53,12 @@ class CustomerServiceTest {
 
     @Mock
     private CustomerDeliverySiteRepository customerDeliverySiteRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private CurrentUserProvider currentUserProvider;
 
     @InjectMocks
     private CustomerService customerService;
@@ -299,5 +312,90 @@ class CustomerServiceTest {
                         .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
 
         verifyNoInteractions(customerDeliverySiteRepository);
+    }
+
+    @Test
+    void createCustomer_shouldNormalizeFieldsAndPersistWithActiveStatus() {
+        CreateCustomerRequest request = CreateCustomerRequest.builder()
+                .customerCode(" kh-nt02 ")
+                .name("  Nhà thầu Hải Vân  ")
+                .companyName("  Công ty CP Hải Vân  ")
+                .taxCode(" 0402104589 ")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone(" 0905123456 ")
+                .email(" muahang@haivan.vn ")
+                .contactPerson(" Lê Quốc Bảo ")
+                .billingAddress(" 212 Điện Biên Phủ, Đà Nẵng ")
+                .creditLimit(new BigDecimal("300000000"))
+                .build();
+
+        User actor = User.builder().id(2L).username("sales01").build();
+        AuthenticatedUser authUser = AuthenticatedUser.fromJwtClaims(2L, "sales01", "Sales 01", UserRole.SALES);
+
+        when(customerRepository.existsByCustomerCodeIgnoreCase("KH-NT02")).thenReturn(false);
+        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(authUser));
+        when(userRepository.getReferenceById(2L)).thenReturn(actor);
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> {
+            Customer entity = invocation.getArgument(0);
+            entity.setId(10L);
+            return entity;
+        });
+
+        CustomerListItemResponse response = customerService.createCustomer(request);
+
+        assertThat(response.getId()).isEqualTo(10L);
+        assertThat(response.getCustomerCode()).isEqualTo("KH-NT02");
+        assertThat(response.getName()).isEqualTo("Nhà thầu Hải Vân");
+        assertThat(response.getCompanyName()).isEqualTo("Công ty CP Hải Vân");
+        assertThat(response.getTier()).isEqualTo(CustomerTier.CONTRACTOR);
+        assertThat(response.getCreditLimit()).isEqualByComparingTo("300000000");
+        assertThat(response.getCurrentDebt()).isEqualByComparingTo("0");
+        assertThat(response.getPaymentTermDays()).isEqualTo(30);
+        assertThat(response.getStatus()).isEqualTo(CustomerStatus.ACTIVE);
+
+        ArgumentCaptor<Customer> captor = ArgumentCaptor.forClass(Customer.class);
+        verify(customerRepository).save(captor.capture());
+        assertThat(captor.getValue().getCreatedBy()).isEqualTo(actor);
+        assertThat(captor.getValue().getUpdatedBy()).isEqualTo(actor);
+    }
+
+    @Test
+    void createCustomer_forRetailWithoutCreditOrTerm_shouldDefaultToZero() {
+        CreateCustomerRequest request = CreateCustomerRequest.builder()
+                .customerCode("KH-KL09")
+                .name("Anh Lê Văn Tám")
+                .tier(CustomerTier.RETAIL)
+                .phone("0905999888")
+                .build();
+
+        when(customerRepository.existsByCustomerCodeIgnoreCase("KH-KL09")).thenReturn(false);
+        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.empty());
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CustomerListItemResponse response = customerService.createCustomer(request);
+
+        assertThat(response.getCreditLimit()).isEqualByComparingTo("0");
+        assertThat(response.getPaymentTermDays()).isZero();
+        assertThat(response.getCurrentDebt()).isEqualByComparingTo("0");
+        assertThat(response.getStatus()).isEqualTo(CustomerStatus.ACTIVE);
+    }
+
+    @Test
+    void createCustomer_whenDuplicateCode_shouldThrowConflictAndNotSave() {
+        CreateCustomerRequest request = CreateCustomerRequest.builder()
+                .customerCode("kh-nt01")
+                .name("Trùng mã")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0913222333")
+                .build();
+
+        when(customerRepository.existsByCustomerCodeIgnoreCase("KH-NT01")).thenReturn(true);
+
+        assertThatThrownBy(() -> customerService.createCustomer(request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.DUPLICATE_RESOURCE));
+
+        verify(customerRepository, never()).save(any());
     }
 }

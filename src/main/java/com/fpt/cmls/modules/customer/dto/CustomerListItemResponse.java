@@ -48,7 +48,7 @@ public class CustomerListItemResponse {
                 .contactPerson(customer.getContactPerson())
                 .billingAddress(customer.getBillingAddress())
                 .creditLimit(customer.getCreditLimit())
-                .currentDebt(customer.getCurrentDebt())
+                .currentDebt(customer.getCurrentDebt() != null ? customer.getCurrentDebt() : BigDecimal.ZERO)
                 .paymentTermDays(customer.getPaymentTermDays())
                 .status(customer.getStatus())
                 .notes(customer.getNotes())

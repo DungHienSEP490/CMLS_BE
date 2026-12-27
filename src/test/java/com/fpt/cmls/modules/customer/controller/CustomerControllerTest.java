@@ -4,6 +4,7 @@ import com.fpt.cmls.common.dto.PageResponse;
 import com.fpt.cmls.common.exception.BusinessException;
 import com.fpt.cmls.common.exception.ErrorCode;
 import com.fpt.cmls.common.exception.GlobalExceptionHandler;
+import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDebtSummaryResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
@@ -26,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -40,6 +42,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -281,6 +284,129 @@ class CustomerControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("COMMON_404"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ADMIN", "SALES"})
+    void createCustomer_withAllowedRoles_returns201(UserRole role) throws Exception {
+        CustomerListItemResponse created = CustomerListItemResponse.builder()
+                .id(10L)
+                .customerCode("KH-NT02")
+                .name("Nhà thầu Hải Vân")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0905123456")
+                .creditLimit(new BigDecimal("300000000"))
+                .currentDebt(BigDecimal.ZERO)
+                .paymentTermDays(30)
+                .status(CustomerStatus.ACTIVE)
+                .build();
+        when(customerService.createCustomer(any(CreateCustomerRequest.class))).thenReturn(created);
+
+        String body = """
+                {
+                  "customerCode": "KH-NT02",
+                  "name": "Nhà thầu Hải Vân",
+                  "tier": "CONTRACTOR",
+                  "phone": "0905123456",
+                  "creditLimit": 300000000
+                }
+                """;
+
+        mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.customerCode").value("KH-NT02"))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ACCOUNTANT", "DRIVER", "DISPATCHER"})
+    void createCustomer_withForbiddenRoles_returns403(UserRole role) throws Exception {
+        String body = """
+                {
+                  "customerCode": "KH-NT02",
+                  "name": "Nhà thầu Hải Vân",
+                  "tier": "CONTRACTOR",
+                  "phone": "0905123456"
+                }
+                """;
+
+        mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_403_FORBIDDEN"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void createCustomer_withoutToken_returns401() throws Exception {
+        mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_401"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void createCustomer_withInvalidPayload_returns400WithFieldErrors() throws Exception {
+        String invalidBody = """
+                {
+                  "customerCode": "",
+                  "name": "",
+                  "phone": "abc",
+                  "email": "not-an-email",
+                  "creditLimit": -100
+                }
+                """;
+
+        mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidBody)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.SALES)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_VALIDATION"))
+                .andExpect(jsonPath("$.fieldErrors.customerCode").exists())
+                .andExpect(jsonPath("$.fieldErrors.name").exists())
+                .andExpect(jsonPath("$.fieldErrors.tier").exists())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.creditLimit").exists());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void createCustomer_whenDuplicateCode_returns409() throws Exception {
+        when(customerService.createCustomer(any(CreateCustomerRequest.class)))
+                .thenThrow(new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Mã khách hàng 'KH-NT01' đã tồn tại trong hệ thống"));
+
+        String body = """
+                {
+                  "customerCode": "KH-NT01",
+                  "name": "Trùng mã",
+                  "tier": "CONTRACTOR",
+                  "phone": "0913222333"
+                }
+                """;
+
+        mockMvc.perform(post("/api/customers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("DB_409_DUPLICATE"));
     }
 
     private String tokenFor(UserRole role) {

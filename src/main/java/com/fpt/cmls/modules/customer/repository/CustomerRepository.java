@@ -12,6 +12,8 @@ import java.util.Optional;
 @Repository
 public interface CustomerRepository extends JpaRepository<Customer, Long>, JpaSpecificationExecutor<Customer> {
 
+    boolean existsByCustomerCodeIgnoreCase(String customerCode);
+
     @Query(value = """
             SELECT
                 current_debt AS "currentDebt",

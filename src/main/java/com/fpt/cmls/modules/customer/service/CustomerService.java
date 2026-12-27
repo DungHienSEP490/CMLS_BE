@@ -3,6 +3,7 @@ package com.fpt.cmls.modules.customer.service;
 import com.fpt.cmls.common.dto.PageResponse;
 import com.fpt.cmls.common.exception.BusinessException;
 import com.fpt.cmls.common.exception.ErrorCode;
+import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDebtSummaryResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
@@ -12,6 +13,9 @@ import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
+import com.fpt.cmls.modules.user.model.entity.User;
+import com.fpt.cmls.modules.user.repository.UserRepository;
+import com.fpt.cmls.security.CurrentUserProvider;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -22,6 +26,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -41,19 +46,69 @@ public class CustomerService {
             "paymentTermDays",
             "status",
             "createdAt",
-            "updatedAt"
-    );
+            "updatedAt");
 
     private final CustomerRepository customerRepository;
     private final CustomerDeliverySiteRepository customerDeliverySiteRepository;
+    private final UserRepository userRepository;
+    private final CurrentUserProvider currentUserProvider;
+
+    @Transactional
+    public CustomerListItemResponse createCustomer(CreateCustomerRequest request) {
+        String normalizedCode = request.getCustomerCode().trim().toUpperCase(Locale.ROOT);
+        if (customerRepository.existsByCustomerCodeIgnoreCase(normalizedCode)) {
+            throw new BusinessException(
+                    ErrorCode.DUPLICATE_RESOURCE,
+                    String.format("Mã khách hàng '%s' đã tồn tại trong hệ thống", normalizedCode));
+        }
+
+        User actor = currentUserProvider.getCurrentUserOptional()
+                .map(authUser -> userRepository.getReferenceById(authUser.getUserId()))
+                .orElse(null);
+
+        BigDecimal creditLimit = request.getCreditLimit() != null
+                ? request.getCreditLimit()
+                : BigDecimal.ZERO;
+        Integer paymentTermDays = request.getPaymentTermDays() != null
+                ? request.getPaymentTermDays()
+                : (request.getTier() == CustomerTier.RETAIL ? 0 : 30);
+
+        Customer customer = Customer.builder()
+                .customerCode(normalizedCode)
+                .name(request.getName().trim())
+                .companyName(trimToNull(request.getCompanyName()))
+                .taxCode(trimToNull(request.getTaxCode()))
+                .tier(request.getTier())
+                .phone(request.getPhone().trim())
+                .email(trimToNull(request.getEmail()))
+                .contactPerson(trimToNull(request.getContactPerson()))
+                .billingAddress(trimToNull(request.getBillingAddress()))
+                .creditLimit(creditLimit)
+                .paymentTermDays(paymentTermDays)
+                .status(CustomerStatus.ACTIVE)
+                .notes(trimToNull(request.getNotes()))
+                .createdBy(actor)
+                .updatedBy(actor)
+                .build();
+
+        Customer saved = customerRepository.save(customer);
+        return CustomerListItemResponse.from(saved);
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
 
     @Transactional(readOnly = true)
     public CustomerDetailResponse getCustomerDetail(Long customerId) {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.RESOURCE_NOT_FOUND,
-                        String.format("Không tìm thấy khách hàng với ID %d", customerId)
-                ));
+                        String.format("Không tìm thấy khách hàng với ID %d", customerId)));
 
         List<CustomerDeliverySiteResponse> deliverySites = customerDeliverySiteRepository
                 .findByCustomerIdOrderByIsDefaultDescIsActiveDescIdAsc(customerId)
@@ -77,14 +132,12 @@ public class CustomerService {
             int page,
             int size,
             String sortBy,
-            String sortDir
-    ) {
+            String sortDir) {
         String normalizedSortBy = (sortBy == null || sortBy.isBlank()) ? "createdAt" : sortBy.trim();
         if (!ALLOWED_SORT_FIELDS.contains(normalizedSortBy)) {
             throw new BusinessException(
                     ErrorCode.INVALID_REQUEST,
-                    String.format("Trường sắp xếp '%s' không được hỗ trợ", normalizedSortBy)
-            );
+                    String.format("Trường sắp xếp '%s' không được hỗ trợ", normalizedSortBy));
         }
 
         Sort.Direction direction = parseSortDirection(sortDir);
@@ -106,16 +159,14 @@ public class CustomerService {
             case "DESC" -> Sort.Direction.DESC;
             default -> throw new BusinessException(
                     ErrorCode.INVALID_REQUEST,
-                    String.format("Chiều sắp xếp '%s' không hợp lệ (chỉ chấp nhận 'asc' hoặc 'desc')", sortDir)
-            );
+                    String.format("Chiều sắp xếp '%s' không hợp lệ (chỉ chấp nhận 'asc' hoặc 'desc')", sortDir));
         };
     }
 
     private Specification<Customer> buildFilterSpecification(
             String search,
             CustomerTier tier,
-            CustomerStatus status
-    ) {
+            CustomerStatus status) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
@@ -142,8 +193,7 @@ public class CustomerService {
                         matchCompany,
                         matchPhone,
                         matchEmail,
-                        matchTaxCode
-                ));
+                        matchTaxCode));
             }
 
             return cb.and(predicates.toArray(Predicate[]::new));
