@@ -10,6 +10,7 @@ import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerStatusRequest;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
@@ -43,6 +44,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -520,6 +522,113 @@ class CustomerControllerTest {
                 """;
 
         mockMvc.perform(put("/api/customers/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_404"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ADMIN", "SALES"})
+    void updateCustomerStatus_withAllowedRoles_returns200(UserRole role) throws Exception {
+        CustomerListItemResponse updated = CustomerListItemResponse.builder()
+                .id(1L)
+                .customerCode("KH-NT01")
+                .name("Nhà thầu Minh Phát")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0913222333")
+                .creditLimit(new BigDecimal("300000000"))
+                .currentDebt(new BigDecimal("78400000"))
+                .paymentTermDays(30)
+                .status(CustomerStatus.INACTIVE)
+                .build();
+        when(customerService.updateCustomerStatus(any(Long.class), any(UpdateCustomerStatusRequest.class)))
+                .thenReturn(updated);
+
+        String body = """
+                {
+                  "status": "INACTIVE",
+                  "reason": "Tạm ngưng giao dịch"
+                }
+                """;
+
+        mockMvc.perform(patch("/api/customers/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.status").value("INACTIVE"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ACCOUNTANT", "DRIVER", "DISPATCHER"})
+    void updateCustomerStatus_withForbiddenRoles_returns403(UserRole role) throws Exception {
+        String body = """
+                {
+                  "status": "INACTIVE"
+                }
+                """;
+
+        mockMvc.perform(patch("/api/customers/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_403_FORBIDDEN"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void updateCustomerStatus_withMissingStatus_returns400() throws Exception {
+        mockMvc.perform(patch("/api/customers/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.SALES)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_VALIDATION"))
+                .andExpect(jsonPath("$.fieldErrors.status").exists());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void updateCustomerStatus_whenSameStatus_returns409() throws Exception {
+        when(customerService.updateCustomerStatus(any(Long.class), any(UpdateCustomerStatusRequest.class)))
+                .thenThrow(new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Khách hàng hiện đã ở trạng thái 'Đang hoạt động'"));
+
+        String body = """
+                {
+                  "status": "ACTIVE"
+                }
+                """;
+
+        mockMvc.perform(patch("/api/customers/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("BIZ_409_STATE"));
+    }
+
+    @Test
+    void updateCustomerStatus_whenNotFound_returns404() throws Exception {
+        when(customerService.updateCustomerStatus(any(Long.class), any(UpdateCustomerStatusRequest.class)))
+                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng với ID 999"));
+
+        String body = """
+                {
+                  "status": "INACTIVE"
+                }
+                """;
+
+        mockMvc.perform(patch("/api/customers/999/status")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))

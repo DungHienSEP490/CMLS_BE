@@ -6,6 +6,7 @@ import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerStatusRequest;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.service.CustomerService;
@@ -22,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -95,6 +97,19 @@ public class CustomerController {
                         @Valid @RequestBody UpdateCustomerRequest request) {
                 CustomerListItemResponse response = customerService.updateCustomer(id, request);
                 return ResponseEntity.ok(ApiResponse.ok(response, "Cập nhật thông tin khách hàng thành công"));
+        }
+
+        @PatchMapping("/{id}/status")
+        @PreAuthorize("hasAnyRole('ADMIN', 'SALES')")
+        @Operation(summary = "[FE-19] Ngừng hoạt động hoặc kích hoạt lại tài khoản khách hàng", description = "Chuyển trạng thái khách hàng giữa ACTIVE và INACTIVE kèm ghi nhận nhật ký kiểm toán (audit_logs).")
+        public ResponseEntity<ApiResponse<CustomerListItemResponse>> updateCustomerStatus(
+                        @Parameter(description = "ID khách hàng (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id,
+                        @Valid @RequestBody UpdateCustomerStatusRequest request) {
+                CustomerListItemResponse response = customerService.updateCustomerStatus(id, request);
+                String message = response.getStatus() == CustomerStatus.INACTIVE
+                                ? "Đã ngừng hoạt động tài khoản khách hàng"
+                                : "Đã kích hoạt lại tài khoản khách hàng";
+                return ResponseEntity.ok(ApiResponse.ok(response, message));
         }
 
 }

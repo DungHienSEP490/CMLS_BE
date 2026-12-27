@@ -7,6 +7,7 @@ import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerStatusRequest;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.model.entity.CustomerDeliverySite;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
@@ -15,8 +16,11 @@ import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
 import com.fpt.cmls.modules.customer.repository.CustomerDebtSummaryProjection;
 import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
+import com.fpt.cmls.modules.user.model.entity.AuditLog;
 import com.fpt.cmls.modules.user.model.entity.User;
+import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
+import com.fpt.cmls.modules.user.repository.AuditLogRepository;
 import com.fpt.cmls.modules.user.repository.UserRepository;
 import com.fpt.cmls.security.AuthenticatedUser;
 import com.fpt.cmls.security.CurrentUserProvider;
@@ -57,6 +61,9 @@ class CustomerServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private AuditLogRepository auditLogRepository;
 
     @Mock
     private CurrentUserProvider currentUserProvider;
@@ -465,5 +472,115 @@ class CustomerServiceTest {
                         .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
 
         verify(customerRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCustomerStatus_deactivateActiveCustomer_shouldUpdateStatusAndWriteAuditLog() {
+        Customer existing = Customer.builder()
+                .id(1L)
+                .customerCode("KH-NT01")
+                .name("Nhà thầu Minh Phát")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0913222333")
+                .status(CustomerStatus.ACTIVE)
+                .build();
+
+        UpdateCustomerStatusRequest request = UpdateCustomerStatusRequest.builder()
+                .status(CustomerStatus.INACTIVE)
+                .reason("  Tạm ngưng hợp tác  ")
+                .build();
+
+        User actor = User.builder().id(1L).username("admin").build();
+        AuthenticatedUser authUser = AuthenticatedUser.fromJwtClaims(1L, "admin", "Admin", UserRole.ADMIN);
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(authUser));
+        when(userRepository.getReferenceById(1L)).thenReturn(actor);
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CustomerListItemResponse response = customerService.updateCustomerStatus(1L, request);
+
+        assertThat(response.getStatus()).isEqualTo(CustomerStatus.INACTIVE);
+        assertThat(existing.getUpdatedBy()).isEqualTo(actor);
+
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(auditCaptor.capture());
+        AuditLog savedLog = auditCaptor.getValue();
+        assertThat(savedLog.getModule()).isEqualTo(AuditModule.CUSTOMER);
+        assertThat(savedLog.getAction()).isEqualTo("DEACTIVATE_CUSTOMER");
+        assertThat(savedLog.getEntityId()).isEqualTo(1L);
+        assertThat(savedLog.getOldValues()).containsEntry("status", "ACTIVE");
+        assertThat(savedLog.getNewValues()).containsEntry("status", "INACTIVE");
+        assertThat(savedLog.getReason()).isEqualTo("Tạm ngưng hợp tác");
+    }
+
+    @Test
+    void updateCustomerStatus_reactivateInactiveCustomer_shouldUpdateStatusAndWriteAuditLog() {
+        Customer existing = Customer.builder()
+                .id(2L)
+                .customerCode("KH-DL03")
+                .name("Cửa hàng VLXD Sơn Trà")
+                .tier(CustomerTier.AGENT)
+                .phone("0906222444")
+                .status(CustomerStatus.INACTIVE)
+                .build();
+
+        UpdateCustomerStatusRequest request = UpdateCustomerStatusRequest.builder()
+                .status(CustomerStatus.ACTIVE)
+                .reason("Ký lại hợp đồng mới")
+                .build();
+
+        when(customerRepository.findById(2L)).thenReturn(Optional.of(existing));
+        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.empty());
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CustomerListItemResponse response = customerService.updateCustomerStatus(2L, request);
+
+        assertThat(response.getStatus()).isEqualTo(CustomerStatus.ACTIVE);
+
+        ArgumentCaptor<AuditLog> auditCaptor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(auditCaptor.capture());
+        assertThat(auditCaptor.getValue().getAction()).isEqualTo("REACTIVATE_CUSTOMER");
+        assertThat(auditCaptor.getValue().getOldValues()).containsEntry("status", "INACTIVE");
+        assertThat(auditCaptor.getValue().getNewValues()).containsEntry("status", "ACTIVE");
+    }
+
+    @Test
+    void updateCustomerStatus_whenAlreadySameStatus_shouldThrowInvalidStateAndNotSave() {
+        Customer existing = Customer.builder()
+                .id(1L)
+                .status(CustomerStatus.ACTIVE)
+                .build();
+
+        UpdateCustomerStatusRequest request = UpdateCustomerStatusRequest.builder()
+                .status(CustomerStatus.ACTIVE)
+                .build();
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> customerService.updateCustomerStatus(1L, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.INVALID_STATE_TRANSITION));
+
+        verify(customerRepository, never()).save(any());
+        verifyNoInteractions(auditLogRepository);
+    }
+
+    @Test
+    void updateCustomerStatus_whenNotFound_shouldThrowResourceNotFound() {
+        UpdateCustomerStatusRequest request = UpdateCustomerStatusRequest.builder()
+                .status(CustomerStatus.INACTIVE)
+                .build();
+
+        when(customerRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> customerService.updateCustomerStatus(999L, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+
+        verify(customerRepository, never()).save(any());
+        verifyNoInteractions(auditLogRepository);
     }
 }

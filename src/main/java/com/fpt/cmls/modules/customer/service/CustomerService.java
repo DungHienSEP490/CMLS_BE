@@ -9,12 +9,16 @@ import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerStatusRequest;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
+import com.fpt.cmls.modules.user.model.entity.AuditLog;
 import com.fpt.cmls.modules.user.model.entity.User;
+import com.fpt.cmls.modules.user.model.enums.AuditModule;
+import com.fpt.cmls.modules.user.repository.AuditLogRepository;
 import com.fpt.cmls.modules.user.repository.UserRepository;
 import com.fpt.cmls.security.CurrentUserProvider;
 import jakarta.persistence.criteria.Predicate;
@@ -31,6 +35,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -52,6 +57,7 @@ public class CustomerService {
     private final CustomerRepository customerRepository;
     private final CustomerDeliverySiteRepository customerDeliverySiteRepository;
     private final UserRepository userRepository;
+    private final AuditLogRepository auditLogRepository;
     private final CurrentUserProvider currentUserProvider;
 
     @Transactional
@@ -63,9 +69,7 @@ public class CustomerService {
                     String.format("Mã khách hàng '%s' đã tồn tại trong hệ thống", normalizedCode));
         }
 
-        User actor = currentUserProvider.getCurrentUserOptional()
-                .map(authUser -> userRepository.getReferenceById(authUser.getUserId()))
-                .orElse(null);
+        User actor = resolveCurrentActor();
 
         BigDecimal creditLimit = request.getCreditLimit() != null
                 ? request.getCreditLimit()
@@ -97,15 +101,53 @@ public class CustomerService {
     }
 
     @Transactional
+    public CustomerListItemResponse updateCustomerStatus(Long customerId, UpdateCustomerStatusRequest request) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        String.format("Không tìm thấy khách hàng với ID %d", customerId)));
+
+        CustomerStatus oldStatus = customer.getStatus();
+        CustomerStatus newStatus = request.getStatus();
+        if (oldStatus == newStatus) {
+            String statusLabel = newStatus == CustomerStatus.ACTIVE ? "Đang hoạt động" : "Ngừng giao dịch";
+            throw new BusinessException(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    String.format("Khách hàng hiện đã ở trạng thái '%s'", statusLabel));
+        }
+
+        User actor = resolveCurrentActor();
+
+        customer.setStatus(newStatus);
+        if (actor != null) {
+            customer.setUpdatedBy(actor);
+        }
+
+        Customer saved = customerRepository.save(customer);
+
+        String action = newStatus == CustomerStatus.INACTIVE ? "DEACTIVATE_CUSTOMER" : "REACTIVATE_CUSTOMER";
+        auditLogRepository.save(AuditLog.builder()
+                .actorUser(actor)
+                .module(AuditModule.CUSTOMER)
+                .action(action)
+                .entityType("Customer")
+                .entityId(saved.getId())
+                .oldValues(Map.of("status", oldStatus.name()))
+                .newValues(Map.of("status", newStatus.name()))
+                .reason(trimToNull(request.getReason()))
+                .build());
+
+        return CustomerListItemResponse.from(saved);
+    }
+
+    @Transactional
     public CustomerListItemResponse updateCustomer(Long customerId, UpdateCustomerRequest request) {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.RESOURCE_NOT_FOUND,
                         String.format("Không tìm thấy khách hàng với ID %d", customerId)));
 
-        User actor = currentUserProvider.getCurrentUserOptional()
-                .map(authUser -> userRepository.getReferenceById(authUser.getUserId()))
-                .orElse(null);
+        User actor = resolveCurrentActor();
 
         customer.setName(request.getName().trim());
         customer.setCompanyName(trimToNull(request.getCompanyName()));
@@ -125,6 +167,16 @@ public class CustomerService {
 
         Customer saved = customerRepository.save(customer);
         return CustomerListItemResponse.from(saved);
+    }
+
+    // TODO: Khi hoàn thiện luồng login
+    // đổi sang
+    // userRepository.getReferenceById(currentUserProvider.getCurrentUserId()) để
+    // bắt buộc xác thực (401 AUTH_401).
+    private User resolveCurrentActor() {
+        return currentUserProvider.getCurrentUserOptional()
+                .map(authUser -> userRepository.getReferenceById(authUser.getUserId()))
+                .orElse(null);
     }
 
     private String trimToNull(String value) {
