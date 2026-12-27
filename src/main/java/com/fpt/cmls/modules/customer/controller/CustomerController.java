@@ -5,6 +5,7 @@ import com.fpt.cmls.common.dto.PageResponse;
 import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.service.CustomerService;
@@ -23,6 +24,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -83,6 +85,16 @@ public class CustomerController {
                 return ResponseEntity
                                 .status(HttpStatus.CREATED)
                                 .body(ApiResponse.ok(response, "Tạo khách hàng mới thành công"));
+        }
+
+        @PutMapping("/{id}")
+        @PreAuthorize("hasAnyRole('ADMIN', 'SALES')")
+        @Operation(summary = "[FE-18] Cập nhật hồ sơ và thông tin liên hệ khách hàng", description = "Cập nhật thông tin hồ sơ, liên hệ và phân hạng khách hàng. Không thay đổi số dư công nợ hoặc hạn mức tín dụng.")
+        public ResponseEntity<ApiResponse<CustomerListItemResponse>> updateCustomer(
+                        @Parameter(description = "ID khách hàng (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id,
+                        @Valid @RequestBody UpdateCustomerRequest request) {
+                CustomerListItemResponse response = customerService.updateCustomer(id, request);
+                return ResponseEntity.ok(ApiResponse.ok(response, "Cập nhật thông tin khách hàng thành công"));
         }
 
 }

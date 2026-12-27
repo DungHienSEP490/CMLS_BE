@@ -9,6 +9,7 @@ import com.fpt.cmls.modules.customer.dto.CustomerDebtSummaryResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
@@ -43,6 +44,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -407,6 +409,123 @@ class CustomerControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("DB_409_DUPLICATE"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ADMIN", "SALES"})
+    void updateCustomer_withAllowedRoles_returns200(UserRole role) throws Exception {
+        CustomerListItemResponse updated = CustomerListItemResponse.builder()
+                .id(1L)
+                .customerCode("KH-NT01")
+                .name("Nhà thầu Minh Phát Mới")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0913222333")
+                .creditLimit(new BigDecimal("300000000"))
+                .currentDebt(new BigDecimal("78400000"))
+                .paymentTermDays(30)
+                .status(CustomerStatus.ACTIVE)
+                .build();
+        when(customerService.updateCustomer(any(Long.class), any(UpdateCustomerRequest.class)))
+                .thenReturn(updated);
+
+        String body = """
+                {
+                  "name": "Nhà thầu Minh Phát Mới",
+                  "tier": "CONTRACTOR",
+                  "phone": "0913222333"
+                }
+                """;
+
+        mockMvc.perform(put("/api/customers/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.name").value("Nhà thầu Minh Phát Mới"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserRole.class, names = {"ACCOUNTANT", "DRIVER", "DISPATCHER"})
+    void updateCustomer_withForbiddenRoles_returns403(UserRole role) throws Exception {
+        String body = """
+                {
+                  "name": "Nhà thầu Minh Phát Mới",
+                  "tier": "CONTRACTOR",
+                  "phone": "0913222333"
+                }
+                """;
+
+        mockMvc.perform(put("/api/customers/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(role)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_403_FORBIDDEN"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void updateCustomer_withoutToken_returns401() throws Exception {
+        mockMvc.perform(put("/api/customers/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("AUTH_401"));
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void updateCustomer_withInvalidPayload_returns400WithFieldErrors() throws Exception {
+        String invalidBody = """
+                {
+                  "name": "",
+                  "phone": "abc",
+                  "email": "bad-email",
+                  "paymentTermDays": -1
+                }
+                """;
+
+        mockMvc.perform(put("/api/customers/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidBody)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.SALES)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_400_VALIDATION"))
+                .andExpect(jsonPath("$.fieldErrors.name").exists())
+                .andExpect(jsonPath("$.fieldErrors.tier").exists())
+                .andExpect(jsonPath("$.fieldErrors.phone").exists())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.paymentTermDays").exists());
+
+        verifyNoInteractions(customerService);
+    }
+
+    @Test
+    void updateCustomer_whenNotFound_returns404() throws Exception {
+        when(customerService.updateCustomer(any(Long.class), any(UpdateCustomerRequest.class)))
+                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng với ID 999"));
+
+        String body = """
+                {
+                  "name": "Nhà thầu Minh Phát Mới",
+                  "tier": "CONTRACTOR",
+                  "phone": "0913222333"
+                }
+                """;
+
+        mockMvc.perform(put("/api/customers/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("COMMON_404"));
     }
 
     private String tokenFor(UserRole role) {

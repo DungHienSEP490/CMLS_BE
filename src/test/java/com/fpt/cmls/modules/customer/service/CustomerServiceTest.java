@@ -6,6 +6,7 @@ import com.fpt.cmls.common.exception.ErrorCode;
 import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.model.entity.CustomerDeliverySite;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
@@ -395,6 +396,73 @@ class CustomerServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
                         .isEqualTo(ErrorCode.DUPLICATE_RESOURCE));
+
+        verify(customerRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCustomer_shouldUpdateProfileAndPreserveCodeDebtLimitAndStatus() {
+        Customer existing = Customer.builder()
+                .id(1L)
+                .customerCode("KH-NT01")
+                .name("Tên cũ")
+                .tier(CustomerTier.CONTRACTOR)
+                .phone("0913000000")
+                .creditLimit(new BigDecimal("300000000"))
+                .currentDebt(new BigDecimal("78400000"))
+                .paymentTermDays(30)
+                .status(CustomerStatus.ACTIVE)
+                .build();
+
+        UpdateCustomerRequest request = UpdateCustomerRequest.builder()
+                .name("  Nhà thầu Minh Phát Mới  ")
+                .companyName("  Công ty TNHH Minh Phát  ")
+                .taxCode(" 0401999001 ")
+                .tier(CustomerTier.AGENT)
+                .phone(" 0913222333 ")
+                .email(" ketoan@minhphat.vn ")
+                .contactPerson(" Nguyễn Minh Phát ")
+                .billingAddress(" 128 Nguyễn Hữu Thọ, Đà Nẵng ")
+                .paymentTermDays(45)
+                .notes("  Cập nhật thông tin  ")
+                .build();
+
+        User actor = User.builder().id(2L).username("sales01").build();
+        AuthenticatedUser authUser = AuthenticatedUser.fromJwtClaims(2L, "sales01", "Sales 01", UserRole.SALES);
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(authUser));
+        when(userRepository.getReferenceById(2L)).thenReturn(actor);
+        when(customerRepository.save(any(Customer.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CustomerListItemResponse response = customerService.updateCustomer(1L, request);
+
+        assertThat(response.getCustomerCode()).isEqualTo("KH-NT01");
+        assertThat(response.getName()).isEqualTo("Nhà thầu Minh Phát Mới");
+        assertThat(response.getCompanyName()).isEqualTo("Công ty TNHH Minh Phát");
+        assertThat(response.getTier()).isEqualTo(CustomerTier.AGENT);
+        assertThat(response.getPhone()).isEqualTo("0913222333");
+        assertThat(response.getPaymentTermDays()).isEqualTo(45);
+        assertThat(response.getCreditLimit()).isEqualByComparingTo("300000000");
+        assertThat(response.getCurrentDebt()).isEqualByComparingTo("78400000");
+        assertThat(response.getStatus()).isEqualTo(CustomerStatus.ACTIVE);
+        assertThat(existing.getUpdatedBy()).isEqualTo(actor);
+    }
+
+    @Test
+    void updateCustomer_whenNotFound_shouldThrowResourceNotFoundAndNotSave() {
+        UpdateCustomerRequest request = UpdateCustomerRequest.builder()
+                .name("Tên mới")
+                .tier(CustomerTier.RETAIL)
+                .phone("0905111222")
+                .build();
+
+        when(customerRepository.findById(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> customerService.updateCustomer(999L, request))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
+                        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
 
         verify(customerRepository, never()).save(any());
     }

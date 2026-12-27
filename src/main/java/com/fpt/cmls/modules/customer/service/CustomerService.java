@@ -8,6 +8,7 @@ import com.fpt.cmls.modules.customer.dto.CustomerDebtSummaryResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDeliverySiteResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
 import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
+import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
@@ -90,6 +91,37 @@ public class CustomerService {
                 .createdBy(actor)
                 .updatedBy(actor)
                 .build();
+
+        Customer saved = customerRepository.save(customer);
+        return CustomerListItemResponse.from(saved);
+    }
+
+    @Transactional
+    public CustomerListItemResponse updateCustomer(Long customerId, UpdateCustomerRequest request) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        String.format("Không tìm thấy khách hàng với ID %d", customerId)));
+
+        User actor = currentUserProvider.getCurrentUserOptional()
+                .map(authUser -> userRepository.getReferenceById(authUser.getUserId()))
+                .orElse(null);
+
+        customer.setName(request.getName().trim());
+        customer.setCompanyName(trimToNull(request.getCompanyName()));
+        customer.setTaxCode(trimToNull(request.getTaxCode()));
+        customer.setTier(request.getTier());
+        customer.setPhone(request.getPhone().trim());
+        customer.setEmail(trimToNull(request.getEmail()));
+        customer.setContactPerson(trimToNull(request.getContactPerson()));
+        customer.setBillingAddress(trimToNull(request.getBillingAddress()));
+        if (request.getPaymentTermDays() != null) {
+            customer.setPaymentTermDays(request.getPaymentTermDays());
+        }
+        customer.setNotes(trimToNull(request.getNotes()));
+        if (actor != null) {
+            customer.setUpdatedBy(actor);
+        }
 
         Customer saved = customerRepository.save(customer);
         return CustomerListItemResponse.from(saved);
