@@ -16,6 +16,7 @@ import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
 import com.fpt.cmls.modules.customer.repository.CustomerDebtSummaryProjection;
 import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
+import com.fpt.cmls.modules.customer.service.impl.CustomerServiceImpl;
 import com.fpt.cmls.modules.user.model.entity.AuditLog;
 import com.fpt.cmls.modules.user.model.entity.User;
 import com.fpt.cmls.modules.user.model.enums.AuditModule;
@@ -69,7 +70,7 @@ class CustomerServiceTest {
     private CurrentUserProvider currentUserProvider;
 
     @InjectMocks
-    private CustomerService customerService;
+    private CustomerServiceImpl customerService;
 
     @Test
     @SuppressWarnings("unchecked")
