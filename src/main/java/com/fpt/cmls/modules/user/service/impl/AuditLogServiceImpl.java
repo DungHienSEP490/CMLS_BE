@@ -17,6 +17,7 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuditLogServiceImpl implements AuditLogService {
@@ -78,7 +80,17 @@ public class AuditLogServiceImpl implements AuditLogService {
                 .ipAddress(resolveClientIp())
                 .build();
 
-        return auditLogRepository.save(entry);
+        AuditLog saved = auditLogRepository.save(entry);
+        log.info(
+                "Recorded audit log id={} module={} action={} entityType={} entityId={} actorUserId={}",
+                saved.getId(),
+                saved.getModule(),
+                saved.getAction(),
+                saved.getEntityType(),
+                saved.getEntityId(),
+                actorRef != null ? actorRef.getId() : null
+        );
+        return saved;
     }
 
     @Override

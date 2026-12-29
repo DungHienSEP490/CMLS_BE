@@ -24,6 +24,7 @@ import com.fpt.cmls.security.AuthenticatedUser;
 import com.fpt.cmls.security.CurrentUserProvider;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
@@ -169,6 +171,14 @@ public class UserServiceImpl implements UserService {
                 null
         );
 
+        log.info(
+                "Created user id={} username={} role={} withDriverProfile={}",
+                savedUser.getId(),
+                savedUser.getUsername(),
+                savedUser.getRole(),
+                savedDriver != null
+        );
+
         return UserDetailResponse.from(savedUser, savedDriver);
     }
 
@@ -225,6 +235,14 @@ public class UserServiceImpl implements UserService {
                 oldValues,
                 newValues,
                 request.reason()
+        );
+
+        log.info(
+                "Updated user id={} username={} role={} roleChanged={}",
+                savedUser.getId(),
+                savedUser.getUsername(),
+                savedUser.getRole(),
+                roleChanged
         );
 
         Driver driver = savedUser.getRole() == UserRole.DRIVER
@@ -287,6 +305,13 @@ public class UserServiceImpl implements UserService {
                 reason.trim()
         );
 
+        log.info(
+                "Locked user id={} username={} revokedRefreshTokens={}",
+                savedUser.getId(),
+                savedUser.getUsername(),
+                revokedTokens
+        );
+
         Driver driver = savedUser.getRole() == UserRole.DRIVER
                 ? driverRepository.findByUserId(savedUser.getId()).orElse(null)
                 : null;
@@ -318,6 +343,8 @@ public class UserServiceImpl implements UserService {
                 newValues,
                 reason
         );
+
+        log.info("Unlocked user id={} username={}", savedUser.getId(), savedUser.getUsername());
 
         Driver driver = savedUser.getRole() == UserRole.DRIVER
                 ? driverRepository.findByUserId(savedUser.getId()).orElse(null)
