@@ -67,8 +67,8 @@ public class CustomerServiceImpl implements CustomerService {
         String normalizedCode = request.getCustomerCode().trim().toUpperCase(Locale.ROOT);
         if (customerRepository.existsByCustomerCodeIgnoreCase(normalizedCode)) {
             throw new BusinessException(
-                    ErrorCode.DUPLICATE_RESOURCE,
-                    String.format("Mã khách hàng '%s' đã tồn tại trong hệ thống", normalizedCode));
+                    ErrorCode.CUSTOMER_CODE_DUPLICATE,
+                    String.format("Customer code '%s' already exists", normalizedCode));
         }
 
         User actor = resolveCurrentActor();
@@ -107,16 +107,15 @@ public class CustomerServiceImpl implements CustomerService {
     public CustomerListItemResponse updateCustomerStatus(Long customerId, UpdateCustomerStatusRequest request) {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new BusinessException(
-                        ErrorCode.RESOURCE_NOT_FOUND,
-                        String.format("Không tìm thấy khách hàng với ID %d", customerId)));
+                        ErrorCode.CUSTOMER_NOT_FOUND,
+                        String.format("Customer not found with id: %d", customerId)));
 
         CustomerStatus oldStatus = customer.getStatus();
         CustomerStatus newStatus = request.getStatus();
         if (oldStatus == newStatus) {
-            String statusLabel = newStatus == CustomerStatus.ACTIVE ? "Đang hoạt động" : "Ngừng giao dịch";
             throw new BusinessException(
-                    ErrorCode.INVALID_STATE_TRANSITION,
-                    String.format("Khách hàng hiện đã ở trạng thái '%s'", statusLabel));
+                    ErrorCode.CUSTOMER_STATUS_UNCHANGED,
+                    String.format("Customer id %d is already in status '%s'", customerId, newStatus));
         }
 
         User actor = resolveCurrentActor();
@@ -148,8 +147,8 @@ public class CustomerServiceImpl implements CustomerService {
     public CustomerListItemResponse updateCustomer(Long customerId, UpdateCustomerRequest request) {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new BusinessException(
-                        ErrorCode.RESOURCE_NOT_FOUND,
-                        String.format("Không tìm thấy khách hàng với ID %d", customerId)));
+                        ErrorCode.CUSTOMER_NOT_FOUND,
+                        String.format("Customer not found with id: %d", customerId)));
 
         User actor = resolveCurrentActor();
 
@@ -196,8 +195,8 @@ public class CustomerServiceImpl implements CustomerService {
     public CustomerDetailResponse getCustomerDetail(Long customerId) {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new BusinessException(
-                        ErrorCode.RESOURCE_NOT_FOUND,
-                        String.format("Không tìm thấy khách hàng với ID %d", customerId)));
+                        ErrorCode.CUSTOMER_NOT_FOUND,
+                        String.format("Customer not found with id: %d", customerId)));
 
         List<CustomerDeliverySiteResponse> deliverySites = customerDeliverySiteRepository
                 .findByCustomerIdOrderByIsDefaultDescIsActiveDescIdAsc(customerId)
@@ -226,8 +225,8 @@ public class CustomerServiceImpl implements CustomerService {
         String normalizedSortBy = (sortBy == null || sortBy.isBlank()) ? "createdAt" : sortBy.trim();
         if (!ALLOWED_SORT_FIELDS.contains(normalizedSortBy)) {
             throw new BusinessException(
-                    ErrorCode.INVALID_REQUEST,
-                    String.format("Trường sắp xếp '%s' không được hỗ trợ", normalizedSortBy));
+                    ErrorCode.CUSTOMER_INVALID_SORT_FIELD,
+                    String.format("Unsupported customer sort field: '%s'", normalizedSortBy));
         }
 
         Sort.Direction direction = parseSortDirection(sortDir);
@@ -248,8 +247,8 @@ public class CustomerServiceImpl implements CustomerService {
             case "ASC" -> Sort.Direction.ASC;
             case "DESC" -> Sort.Direction.DESC;
             default -> throw new BusinessException(
-                    ErrorCode.INVALID_REQUEST,
-                    String.format("Chiều sắp xếp '%s' không hợp lệ (chỉ chấp nhận 'asc' hoặc 'desc')", sortDir));
+                    ErrorCode.CUSTOMER_INVALID_SORT_DIRECTION,
+                    String.format("Invalid customer sort direction: '%s' (expected 'asc' or 'desc')", sortDir));
         };
     }
 

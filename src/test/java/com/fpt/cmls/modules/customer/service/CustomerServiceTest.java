@@ -140,7 +140,7 @@ class CustomerServiceTest {
         ))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.INVALID_REQUEST));
+                        .isEqualTo(ErrorCode.CUSTOMER_INVALID_SORT_FIELD));
     }
 
     @Test
@@ -156,7 +156,7 @@ class CustomerServiceTest {
         ))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.INVALID_REQUEST));
+                        .isEqualTo(ErrorCode.CUSTOMER_INVALID_SORT_DIRECTION));
     }
 
     @Test
@@ -193,7 +193,7 @@ class CustomerServiceTest {
         ))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.INVALID_REQUEST));
+                        .isEqualTo(ErrorCode.CUSTOMER_INVALID_SORT_FIELD));
 
         verifyNoInteractions(customerRepository);
     }
@@ -211,7 +211,7 @@ class CustomerServiceTest {
         ))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.INVALID_REQUEST));
+                        .isEqualTo(ErrorCode.CUSTOMER_INVALID_SORT_DIRECTION));
 
         verifyNoInteractions(customerRepository);
     }
@@ -318,7 +318,7 @@ class CustomerServiceTest {
         assertThatThrownBy(() -> customerService.getCustomerDetail(999L))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+                        .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND));
 
         verifyNoInteractions(customerDeliverySiteRepository);
     }
@@ -403,7 +403,7 @@ class CustomerServiceTest {
         assertThatThrownBy(() -> customerService.createCustomer(request))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.DUPLICATE_RESOURCE));
+                        .isEqualTo(ErrorCode.CUSTOMER_CODE_DUPLICATE));
 
         verify(customerRepository, never()).save(any());
     }
@@ -470,7 +470,7 @@ class CustomerServiceTest {
         assertThatThrownBy(() -> customerService.updateCustomer(999L, request))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+                        .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND));
 
         verify(customerRepository, never()).save(any());
     }
@@ -562,7 +562,7 @@ class CustomerServiceTest {
         assertThatThrownBy(() -> customerService.updateCustomerStatus(1L, request))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.INVALID_STATE_TRANSITION));
+                        .isEqualTo(ErrorCode.CUSTOMER_STATUS_UNCHANGED));
 
         verify(customerRepository, never()).save(any());
         verifyNoInteractions(auditLogRepository);
@@ -579,7 +579,7 @@ class CustomerServiceTest {
         assertThatThrownBy(() -> customerService.updateCustomerStatus(999L, request))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getErrorCode())
-                        .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
+                        .isEqualTo(ErrorCode.CUSTOMER_NOT_FOUND));
 
         verify(customerRepository, never()).save(any());
         verifyNoInteractions(auditLogRepository);
