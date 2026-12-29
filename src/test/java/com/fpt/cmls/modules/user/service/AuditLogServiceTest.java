@@ -129,7 +129,7 @@ class AuditLogServiceTest {
                 Instant.parse("2026-12-31T23:59:59Z")
         );
 
-        PageResponse<AuditLogResponse> response = auditLogService.getAuditLogs(filter, PageRequest.of(0, 20));
+        PageResponse<AuditLogResponse> response = auditLogService.getAuditLogs(filter, 0, 20, "createdAt", "desc");
 
         assertThat(response.getItems()).hasSize(1);
         assertThat(response.getItems().get(0).actorUsername()).isEqualTo("accountant01");
@@ -148,7 +148,7 @@ class AuditLogServiceTest {
                 Instant.parse("2026-12-01T00:00:00Z")
         );
 
-        assertThatThrownBy(() -> auditLogService.getAuditLogs(filter, PageRequest.of(0, 20)))
+        assertThatThrownBy(() -> auditLogService.getAuditLogs(filter, 0, 20, "createdAt", "desc"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.VALIDATION_ERROR);

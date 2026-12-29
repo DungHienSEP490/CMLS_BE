@@ -6,11 +6,16 @@ import com.fpt.cmls.modules.user.dto.UpdateUserRequest;
 import com.fpt.cmls.modules.user.dto.UserDetailResponse;
 import com.fpt.cmls.modules.user.dto.UserFilterRequest;
 import com.fpt.cmls.modules.user.dto.UserSummaryResponse;
-import org.springframework.data.domain.Pageable;
 
 public interface UserService {
 
-    PageResponse<UserSummaryResponse> getUsers(UserFilterRequest filter, Pageable pageable);
+    PageResponse<UserSummaryResponse> getUsers(
+            UserFilterRequest filter,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    );
 
     UserDetailResponse getUserById(Long id);
 

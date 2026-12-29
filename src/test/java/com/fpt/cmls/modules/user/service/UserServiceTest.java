@@ -100,7 +100,10 @@ class UserServiceTest {
 
         PageResponse<UserSummaryResponse> result = userService.getUsers(
                 new UserFilterRequest("sales", UserRole.SALES, UserStatus.ACTIVE),
-                PageRequest.of(0, 20)
+                0,
+                20,
+                "createdAt",
+                "desc"
         );
 
         assertThat(result.getItems()).hasSize(1);

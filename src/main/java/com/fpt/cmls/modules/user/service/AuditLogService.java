@@ -5,7 +5,6 @@ import com.fpt.cmls.modules.user.dto.AuditLogFilterRequest;
 import com.fpt.cmls.modules.user.dto.AuditLogResponse;
 import com.fpt.cmls.modules.user.model.entity.AuditLog;
 import com.fpt.cmls.modules.user.model.enums.AuditModule;
-import org.springframework.data.domain.Pageable;
 
 import java.util.Map;
 
@@ -21,7 +20,13 @@ public interface AuditLogService {
             String reason
     );
 
-    PageResponse<AuditLogResponse> getAuditLogs(AuditLogFilterRequest filter, Pageable pageable);
+    PageResponse<AuditLogResponse> getAuditLogs(
+            AuditLogFilterRequest filter,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    );
 
     AuditLogResponse getAuditLogById(Long id);
 }

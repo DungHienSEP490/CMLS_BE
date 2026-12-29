@@ -12,14 +12,17 @@ import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
 import com.fpt.cmls.modules.user.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,32 +36,41 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
+@Validated
 @PreAuthorize("hasRole('ADMIN')")
-@Tag(name = "User Management", description = "Quản lý tài khoản nhân viên nội bộ và tài xế")
+@Tag(name = "User Management", description = "Quản lý tài khoản nhân viên nội bộ và tài xế (FE-08..12)")
 public class UserController {
 
     private final UserService userService;
 
     @GetMapping
-    @Operation(summary = "Danh sách, tìm kiếm và lọc người dùng theo vai trò, trạng thái")
+    @Operation(summary = "[FE-08] Danh sách, tìm kiếm và lọc người dùng theo vai trò, trạng thái")
     public ResponseEntity<ApiResponse<PageResponse<UserSummaryResponse>>> getUsers(
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) UserRole role,
-            @RequestParam(required = false) UserStatus status,
-            @PageableDefault(size = 20) Pageable pageable
+            @Parameter(description = "Từ khóa tìm kiếm (username, họ tên, email, SĐT)") @RequestParam(required = false) String keyword,
+            @Parameter(description = "Vai trò: ADMIN | SALES | DISPATCHER | ACCOUNTANT | DRIVER") @RequestParam(required = false) UserRole role,
+            @Parameter(description = "Trạng thái: ACTIVE | LOCKED | INACTIVE") @RequestParam(required = false) UserStatus status,
+            @Parameter(description = "Số trang (bắt đầu từ 0)") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Số trang phải lớn hơn hoặc bằng 0") int page,
+            @Parameter(description = "Số bản ghi mỗi trang (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Kích thước trang phải lớn hơn hoặc bằng 1") @Max(value = 100, message = "Kích thước trang tối đa là 100") int size,
+            @Parameter(description = "Trường sắp xếp: id, username, email, fullName, role, status, lastLoginAt, createdAt, updatedAt") @RequestParam(defaultValue = "createdAt") String sortBy,
+            @Parameter(description = "Chiều sắp xếp: asc | desc") @RequestParam(defaultValue = "desc") String sortDir
     ) {
         UserFilterRequest filter = new UserFilterRequest(keyword, role, status);
-        return ResponseEntity.ok(ApiResponse.ok(userService.getUsers(filter, pageable)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                userService.getUsers(filter, page, size, sortBy, sortDir),
+                "Lấy danh sách người dùng thành công"
+        ));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Xem chi tiết tài khoản người dùng")
-    public ResponseEntity<ApiResponse<UserDetailResponse>> getUserById(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(userService.getUserById(id)));
+    @Operation(summary = "[FE-09] Xem chi tiết tài khoản người dùng")
+    public ResponseEntity<ApiResponse<UserDetailResponse>> getUserById(
+            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(userService.getUserById(id), "Lấy chi tiết người dùng thành công"));
     }
 
     @PostMapping
-    @Operation(summary = "Tạo mới tài khoản nhân viên nội bộ hoặc tài xế")
+    @Operation(summary = "[FE-10] Tạo mới tài khoản nhân viên nội bộ hoặc tài xế")
     public ResponseEntity<ApiResponse<UserDetailResponse>> createUser(
             @Valid @RequestBody CreateUserRequest request
     ) {
@@ -68,9 +80,9 @@ public class UserController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật thông tin tài khoản và phân công lại vai trò")
+    @Operation(summary = "[FE-11] Cập nhật thông tin tài khoản và phân công lại vai trò")
     public ResponseEntity<ApiResponse<UserDetailResponse>> updateUser(
-            @PathVariable Long id,
+            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id,
             @Valid @RequestBody UpdateUserRequest request
     ) {
         UserDetailResponse updated = userService.updateUser(id, request);
@@ -78,9 +90,9 @@ public class UserController {
     }
 
     @PatchMapping("/{id}/lock")
-    @Operation(summary = "Khóa tài khoản người dùng và thu hồi phiên đăng nhập ngay lập tức")
+    @Operation(summary = "[FE-12] Khóa tài khoản người dùng và thu hồi phiên đăng nhập ngay lập tức")
     public ResponseEntity<ApiResponse<UserDetailResponse>> lockUser(
-            @PathVariable Long id,
+            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id,
             @RequestBody(required = false) UserStatusActionRequest request
     ) {
         String reason = request != null ? request.reason() : null;
@@ -89,9 +101,9 @@ public class UserController {
     }
 
     @PatchMapping("/{id}/unlock")
-    @Operation(summary = "Mở khóa tài khoản người dùng để khôi phục quyền truy cập")
+    @Operation(summary = "[FE-12] Mở khóa tài khoản người dùng để khôi phục quyền truy cập")
     public ResponseEntity<ApiResponse<UserDetailResponse>> unlockUser(
-            @PathVariable Long id,
+            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id,
             @RequestBody(required = false) UserStatusActionRequest request
     ) {
         String reason = request != null ? request.reason() : null;

@@ -31,10 +31,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class AuditLogServiceImpl implements AuditLogService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "module",
+            "action",
+            "entityType",
+            "entityId",
+            "createdAt"
+    );
 
     private final AuditLogRepository auditLogRepository;
     private final UserRepository userRepository;
@@ -73,7 +83,13 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<AuditLogResponse> getAuditLogs(AuditLogFilterRequest filter, Pageable pageable) {
+    public PageResponse<AuditLogResponse> getAuditLogs(
+            AuditLogFilterRequest filter,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
         if (filter != null && filter.fromDate() != null && filter.toDate() != null
                 && filter.fromDate().isAfter(filter.toDate())) {
             throw new BusinessException(
@@ -82,13 +98,13 @@ public class AuditLogServiceImpl implements AuditLogService {
             );
         }
 
-        Pageable effectivePageable = pageable.getSort().isSorted()
-                ? pageable
-                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt"));
+        String safeSortBy = (sortBy != null && ALLOWED_SORT_FIELDS.contains(sortBy)) ? sortBy : "createdAt";
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(direction, safeSortBy));
 
         Specification<AuditLog> spec = buildSpecification(filter);
-        Page<AuditLog> page = auditLogRepository.findAll(spec, effectivePageable);
-        return PageResponse.from(page, AuditLogResponse::from);
+        Page<AuditLog> resultPage = auditLogRepository.findAll(spec, pageable);
+        return PageResponse.from(resultPage, AuditLogResponse::from);
     }
 
     @Override

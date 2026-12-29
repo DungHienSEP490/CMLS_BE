@@ -15,8 +15,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -25,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,7 +45,6 @@ class AuditLogControllerTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(auditLogController)
                 .setControllerAdvice(new GlobalExceptionHandler())
-                .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .build();
     }
 
@@ -67,7 +66,8 @@ class AuditLogControllerTest {
                 .last(true)
                 .build();
 
-        when(auditLogService.getAuditLogs(any(AuditLogFilterRequest.class), any(Pageable.class))).thenReturn(page);
+        when(auditLogService.getAuditLogs(any(AuditLogFilterRequest.class), anyInt(), anyInt(), anyString(), anyString()))
+                .thenReturn(page);
 
         mockMvc.perform(get("/api/audit-logs")
                         .param("actorUserId", "1")

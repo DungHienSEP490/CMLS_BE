@@ -39,10 +39,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "username",
+            "email",
+            "fullName",
+            "role",
+            "status",
+            "lastLoginAt",
+            "createdAt",
+            "updatedAt"
+    );
 
     private final UserRepository userRepository;
     private final DriverRepository driverRepository;
@@ -53,14 +66,20 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<UserSummaryResponse> getUsers(UserFilterRequest filter, Pageable pageable) {
-        Pageable effectivePageable = pageable.getSort().isSorted()
-                ? pageable
-                : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.DESC, "createdAt"));
+    public PageResponse<UserSummaryResponse> getUsers(
+            UserFilterRequest filter,
+            int page,
+            int size,
+            String sortBy,
+            String sortDir
+    ) {
+        String safeSortBy = (sortBy != null && ALLOWED_SORT_FIELDS.contains(sortBy)) ? sortBy : "createdAt";
+        Sort.Direction direction = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(direction, safeSortBy));
 
         Specification<User> spec = buildSpecification(filter);
-        Page<User> page = userRepository.findAll(spec, effectivePageable);
-        return PageResponse.from(page, UserSummaryResponse::from);
+        Page<User> resultPage = userRepository.findAll(spec, pageable);
+        return PageResponse.from(resultPage, UserSummaryResponse::from);
     }
 
     @Override
