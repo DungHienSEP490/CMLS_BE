@@ -38,76 +38,76 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @Validated
 @PreAuthorize("hasRole('ADMIN')")
-@Tag(name = "User Management", description = "Quản lý tài khoản nhân viên nội bộ và tài xế (FE-08..12)")
+@Tag(name = "User Management", description = "Manage internal staff and driver accounts (FE-08..12)")
 public class UserController {
 
     private final UserService userService;
 
     @GetMapping
-    @Operation(summary = "[FE-08] Danh sách, tìm kiếm và lọc người dùng theo vai trò, trạng thái")
+    @Operation(summary = "[FE-08] List, search, and filter users by role and status")
     public ResponseEntity<ApiResponse<PageResponse<UserSummaryResponse>>> getUsers(
-            @Parameter(description = "Từ khóa tìm kiếm (username, họ tên, email, SĐT)") @RequestParam(required = false) String keyword,
-            @Parameter(description = "Vai trò: ADMIN | SALES | DISPATCHER | ACCOUNTANT | DRIVER") @RequestParam(required = false) UserRole role,
-            @Parameter(description = "Trạng thái: ACTIVE | LOCKED | INACTIVE") @RequestParam(required = false) UserStatus status,
-            @Parameter(description = "Số trang (bắt đầu từ 0)") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Số trang phải lớn hơn hoặc bằng 0") int page,
-            @Parameter(description = "Số bản ghi mỗi trang (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Kích thước trang phải lớn hơn hoặc bằng 1") @Max(value = 100, message = "Kích thước trang tối đa là 100") int size,
-            @Parameter(description = "Trường sắp xếp: id, username, email, fullName, role, status, lastLoginAt, createdAt, updatedAt") @RequestParam(defaultValue = "createdAt") String sortBy,
-            @Parameter(description = "Chiều sắp xếp: asc | desc") @RequestParam(defaultValue = "desc") String sortDir
+            @Parameter(description = "Search keyword (username, full name, email, phone)") @RequestParam(required = false) String keyword,
+            @Parameter(description = "Role: ADMIN | SALES | DISPATCHER | ACCOUNTANT | DRIVER") @RequestParam(required = false) UserRole role,
+            @Parameter(description = "Status: ACTIVE | LOCKED | INACTIVE") @RequestParam(required = false) UserStatus status,
+            @Parameter(description = "Zero-based page index") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page index must be greater than or equal to 0") int page,
+            @Parameter(description = "Page size (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Page size must be at least 1") @Max(value = 100, message = "Page size must not exceed 100") int size,
+            @Parameter(description = "Sort field: id, username, email, fullName, role, status, lastLoginAt, createdAt, updatedAt") @RequestParam(defaultValue = "createdAt") String sortBy,
+            @Parameter(description = "Sort direction: asc | desc") @RequestParam(defaultValue = "desc") String sortDir
     ) {
         UserFilterRequest filter = new UserFilterRequest(keyword, role, status);
         return ResponseEntity.ok(ApiResponse.ok(
                 userService.getUsers(filter, page, size, sortBy, sortDir),
-                "Lấy danh sách người dùng thành công"
+                "Fetched user list successfully"
         ));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "[FE-09] Xem chi tiết tài khoản người dùng")
+    @Operation(summary = "[FE-09] Get detailed user account information")
     public ResponseEntity<ApiResponse<UserDetailResponse>> getUserById(
-            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id
+            @PathVariable @Positive(message = "User ID must be greater than 0") Long id
     ) {
-        return ResponseEntity.ok(ApiResponse.ok(userService.getUserById(id), "Lấy chi tiết người dùng thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(userService.getUserById(id), "Fetched user details successfully"));
     }
 
     @PostMapping
-    @Operation(summary = "[FE-10] Tạo mới tài khoản nhân viên nội bộ hoặc tài xế")
+    @Operation(summary = "[FE-10] Create a new internal staff or driver account")
     public ResponseEntity<ApiResponse<UserDetailResponse>> createUser(
             @Valid @RequestBody CreateUserRequest request
     ) {
         UserDetailResponse created = userService.createUser(request);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(created, "Tạo tài khoản người dùng thành công"));
+                .body(ApiResponse.ok(created, "User account created successfully"));
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "[FE-11] Cập nhật thông tin tài khoản và phân công lại vai trò")
+    @Operation(summary = "[FE-11] Update user details and reassign operational role")
     public ResponseEntity<ApiResponse<UserDetailResponse>> updateUser(
-            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id,
+            @PathVariable @Positive(message = "User ID must be greater than 0") Long id,
             @Valid @RequestBody UpdateUserRequest request
     ) {
         UserDetailResponse updated = userService.updateUser(id, request);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật thông tin người dùng thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(updated, "User account updated successfully"));
     }
 
     @PatchMapping("/{id}/lock")
-    @Operation(summary = "[FE-12] Khóa tài khoản người dùng và thu hồi phiên đăng nhập ngay lập tức")
+    @Operation(summary = "[FE-12] Lock user account and revoke active refresh tokens immediately")
     public ResponseEntity<ApiResponse<UserDetailResponse>> lockUser(
-            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id,
+            @PathVariable @Positive(message = "User ID must be greater than 0") Long id,
             @RequestBody(required = false) UserStatusActionRequest request
     ) {
         String reason = request != null ? request.reason() : null;
         UserDetailResponse locked = userService.lockUser(id, reason);
-        return ResponseEntity.ok(ApiResponse.ok(locked, "Khóa tài khoản người dùng thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(locked, "User account locked successfully"));
     }
 
     @PatchMapping("/{id}/unlock")
-    @Operation(summary = "[FE-12] Mở khóa tài khoản người dùng để khôi phục quyền truy cập")
+    @Operation(summary = "[FE-12] Unlock user account to restore system access")
     public ResponseEntity<ApiResponse<UserDetailResponse>> unlockUser(
-            @PathVariable @Positive(message = "ID người dùng phải lớn hơn 0") Long id,
+            @PathVariable @Positive(message = "User ID must be greater than 0") Long id,
             @RequestBody(required = false) UserStatusActionRequest request
     ) {
         String reason = request != null ? request.reason() : null;
         UserDetailResponse unlocked = userService.unlockUser(id, reason);
-        return ResponseEntity.ok(ApiResponse.ok(unlocked, "Mở khóa tài khoản người dùng thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(unlocked, "User account unlocked successfully"));
     }
 }

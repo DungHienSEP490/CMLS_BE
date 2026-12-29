@@ -84,7 +84,7 @@ class AuditLogControllerTest {
     @Test
     void getAuditLogById_notFound_returns404() throws Exception {
         when(auditLogService.getAuditLogById(999L))
-                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy nhật ký"));
+                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Audit log not found with ID: 999"));
 
         mockMvc.perform(get("/api/audit-logs/999"))
                 .andExpect(status().isNotFound())

@@ -103,25 +103,25 @@ public class UserServiceImpl implements UserService {
         String phone = normalizeNullable(request.phone());
 
         if (userRepository.existsByUsernameIgnoreCase(username)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Tên đăng nhập đã tồn tại");
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Username already exists");
         }
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Email đã được sử dụng cho tài khoản khác");
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Email is already in use by another account");
         }
 
         DriverProfileRequest driverReq = request.driverProfile();
         if (driverReq != null && request.role() != UserRole.DRIVER) {
             throw new BusinessException(
                     ErrorCode.VALIDATION_ERROR,
-                    "Chỉ được khai báo hồ sơ tài xế khi vai trò là DRIVER"
+                    "Driver profile can only be provided when role is DRIVER"
             );
         }
         if (driverReq != null) {
             if (driverRepository.existsByDriverCodeIgnoreCase(driverReq.driverCode().trim())) {
-                throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Mã tài xế đã tồn tại");
+                throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Driver code already exists");
             }
             if (driverRepository.existsByLicenseNumberIgnoreCase(driverReq.licenseNumber().trim())) {
-                throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Số giấy phép lái xe đã tồn tại");
+                throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Driver license number already exists");
             }
         }
 
@@ -189,7 +189,7 @@ public class UserServiceImpl implements UserService {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
-            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Email đã được sử dụng cho tài khoản khác");
+            throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Email is already in use by another account");
         }
 
         Long actorId = currentUserProvider.getCurrentUserOptional()
@@ -201,7 +201,7 @@ public class UserServiceImpl implements UserService {
             if (actorId != null && actorId.equals(id) && request.role() != UserRole.ADMIN) {
                 throw new BusinessException(
                         ErrorCode.BUSINESS_RULE_VIOLATION,
-                        "Bạn không thể tự thay đổi vai trò quản trị viên của chính mình"
+                        "You cannot demote your own administrator role"
                 );
             }
             if (user.getRole() == UserRole.ADMIN
@@ -210,7 +210,7 @@ public class UserServiceImpl implements UserService {
                     && userRepository.countByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) <= 1) {
                 throw new BusinessException(
                         ErrorCode.BUSINESS_RULE_VIOLATION,
-                        "Không thể hạ quyền quản trị viên đang hoạt động cuối cùng của hệ thống"
+                        "Cannot demote the last active administrator in the system"
                 );
             }
         }
@@ -255,12 +255,12 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserDetailResponse lockUser(Long id, String reason) {
         if (reason == null || reason.isBlank()) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Vui lòng nhập lý do khóa tài khoản");
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Lock reason is required");
         }
 
         User user = findUserOrThrow(id);
         if (user.getStatus() == UserStatus.LOCKED) {
-            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Tài khoản này đã bị khóa trước đó");
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "User account is already locked");
         }
 
         Long actorId = currentUserProvider.getCurrentUserOptional()
@@ -270,7 +270,7 @@ public class UserServiceImpl implements UserService {
         if (actorId != null && actorId.equals(id)) {
             throw new BusinessException(
                     ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Bạn không thể tự khóa tài khoản của chính mình"
+                    "You cannot lock your own account"
             );
         }
 
@@ -279,7 +279,7 @@ public class UserServiceImpl implements UserService {
                 && userRepository.countByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) <= 1) {
             throw new BusinessException(
                     ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Không thể khóa quản trị viên đang hoạt động cuối cùng của hệ thống"
+                    "Cannot lock the last active administrator in the system"
             );
         }
 
@@ -323,7 +323,7 @@ public class UserServiceImpl implements UserService {
     public UserDetailResponse unlockUser(Long id, String reason) {
         User user = findUserOrThrow(id);
         if (user.getStatus() == UserStatus.ACTIVE) {
-            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Tài khoản này hiện đang hoạt động");
+            throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "User account is already active");
         }
 
         Map<String, Object> oldValues = Map.of("status", user.getStatus().name());
@@ -356,7 +356,7 @@ public class UserServiceImpl implements UserService {
         return userRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.RESOURCE_NOT_FOUND,
-                        "Không tìm thấy người dùng với ID: " + id
+                        "User not found with ID: " + id
                 ));
     }
 

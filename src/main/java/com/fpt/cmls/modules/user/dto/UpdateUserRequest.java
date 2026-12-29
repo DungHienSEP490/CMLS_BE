@@ -7,21 +7,21 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record UpdateUserRequest(
-        @NotBlank(message = "Họ và tên không được để trống")
-        @Size(max = 150, message = "Họ và tên không được vượt quá 150 ký tự")
+        @NotBlank(message = "Full name must not be blank")
+        @Size(max = 150, message = "Full name must not exceed 150 characters")
         String fullName,
 
-        @NotBlank(message = "Email không được để trống")
-        @Email(message = "Email không đúng định dạng")
-        @Size(max = 150, message = "Email không được vượt quá 150 ký tự")
+        @NotBlank(message = "Email must not be blank")
+        @Email(message = "Email format is invalid")
+        @Size(max = 150, message = "Email must not exceed 150 characters")
         String email,
 
-        @Size(max = 20, message = "Số điện thoại không được vượt quá 20 ký tự")
+        @Size(max = 20, message = "Phone number must not exceed 20 characters")
         String phone,
 
         String avatarUrl,
 
-        @NotNull(message = "Vai trò không được để trống")
+        @NotNull(message = "Role must not be null")
         UserRole role,
 
         String reason

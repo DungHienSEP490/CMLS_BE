@@ -88,7 +88,7 @@ class UserControllerTest {
     @Test
     void getUserById_notFound_returns404() throws Exception {
         when(userService.getUserById(99L))
-                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy người dùng"));
+                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "User not found with ID: 99"));
 
         mockMvc.perform(get("/api/users/99"))
                 .andExpect(status().isNotFound())

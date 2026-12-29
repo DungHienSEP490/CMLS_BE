@@ -8,15 +8,15 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public record DriverProfileRequest(
-        @NotBlank(message = "Mã tài xế không được để trống")
-        @Size(max = 32, message = "Mã tài xế không được vượt quá 32 ký tự")
+        @NotBlank(message = "Driver code must not be blank")
+        @Size(max = 32, message = "Driver code must not exceed 32 characters")
         String driverCode,
 
-        @NotBlank(message = "Số giấy phép lái xe không được để trống")
-        @Size(max = 40, message = "Số giấy phép lái xe không được vượt quá 40 ký tự")
+        @NotBlank(message = "License number must not be blank")
+        @Size(max = 40, message = "License number must not exceed 40 characters")
         String licenseNumber,
 
-        @NotNull(message = "Hạng giấy phép lái xe không được để trống")
+        @NotNull(message = "License class must not be null")
         DriverLicenseClass licenseClass,
 
         LocalDate licenseExpiryDate,

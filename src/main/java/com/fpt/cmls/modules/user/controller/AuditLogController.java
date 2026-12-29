@@ -29,25 +29,25 @@ import java.time.Instant;
 @RequiredArgsConstructor
 @Validated
 @PreAuthorize("hasAnyRole('ADMIN', 'ACCOUNTANT')")
-@Tag(name = "Audit Logs", description = "Tra cứu và lọc nhật ký kiểm toán hệ thống (FE-13..14)")
+@Tag(name = "Audit Logs", description = "View and filter system audit logs (FE-13..14)")
 public class AuditLogController {
 
     private final AuditLogService auditLogService;
 
     @GetMapping
-    @Operation(summary = "[FE-13, FE-14] Danh sách và lọc nhật ký hệ thống theo người dùng, phân hệ, hành động và khoảng thời gian")
+    @Operation(summary = "[FE-13, FE-14] List and filter system audit logs by user, module, action, and date range")
     public ResponseEntity<ApiResponse<PageResponse<AuditLogResponse>>> getAuditLogs(
-            @Parameter(description = "ID người thực hiện") @RequestParam(required = false) Long actorUserId,
-            @Parameter(description = "Phân hệ nghiệp vụ") @RequestParam(required = false) AuditModule module,
-            @Parameter(description = "Loại hành động (tìm kiếm không phân biệt hoa/thường)") @RequestParam(required = false) String action,
-            @Parameter(description = "Loại đối tượng") @RequestParam(required = false) String entityType,
-            @Parameter(description = "ID đối tượng") @RequestParam(required = false) Long entityId,
-            @Parameter(description = "Từ thời điểm (ISO-8601 UTC)") @RequestParam(required = false) Instant fromDate,
-            @Parameter(description = "Đến thời điểm (ISO-8601 UTC)") @RequestParam(required = false) Instant toDate,
-            @Parameter(description = "Số trang (bắt đầu từ 0)") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Số trang phải lớn hơn hoặc bằng 0") int page,
-            @Parameter(description = "Số bản ghi mỗi trang (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Kích thước trang phải lớn hơn hoặc bằng 1") @Max(value = 100, message = "Kích thước trang tối đa là 100") int size,
-            @Parameter(description = "Trường sắp xếp: id, module, action, entityType, entityId, createdAt") @RequestParam(defaultValue = "createdAt") String sortBy,
-            @Parameter(description = "Chiều sắp xếp: asc | desc") @RequestParam(defaultValue = "desc") String sortDir
+            @Parameter(description = "Actor user ID") @RequestParam(required = false) Long actorUserId,
+            @Parameter(description = "Audit module") @RequestParam(required = false) AuditModule module,
+            @Parameter(description = "Action keyword (case-insensitive)") @RequestParam(required = false) String action,
+            @Parameter(description = "Target entity type") @RequestParam(required = false) String entityType,
+            @Parameter(description = "Target entity ID") @RequestParam(required = false) Long entityId,
+            @Parameter(description = "Start timestamp (ISO-8601 UTC)") @RequestParam(required = false) Instant fromDate,
+            @Parameter(description = "End timestamp (ISO-8601 UTC)") @RequestParam(required = false) Instant toDate,
+            @Parameter(description = "Zero-based page index") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Page index must be greater than or equal to 0") int page,
+            @Parameter(description = "Page size (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Page size must be at least 1") @Max(value = 100, message = "Page size must not exceed 100") int size,
+            @Parameter(description = "Sort field: id, module, action, entityType, entityId, createdAt") @RequestParam(defaultValue = "createdAt") String sortBy,
+            @Parameter(description = "Sort direction: asc | desc") @RequestParam(defaultValue = "desc") String sortDir
     ) {
         AuditLogFilterRequest filter = new AuditLogFilterRequest(
                 actorUserId,
@@ -60,18 +60,18 @@ public class AuditLogController {
         );
         return ResponseEntity.ok(ApiResponse.ok(
                 auditLogService.getAuditLogs(filter, page, size, sortBy, sortDir),
-                "Lấy nhật ký hệ thống thành công"
+                "Fetched audit logs successfully"
         ));
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "[FE-13] Xem chi tiết một bản ghi nhật ký hệ thống")
+    @Operation(summary = "[FE-13] Get detailed information for a single audit log entry")
     public ResponseEntity<ApiResponse<AuditLogResponse>> getAuditLogById(
-            @PathVariable @Positive(message = "ID nhật ký phải lớn hơn 0") Long id
+            @PathVariable @Positive(message = "Audit log ID must be greater than 0") Long id
     ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 auditLogService.getAuditLogById(id),
-                "Lấy chi tiết nhật ký hệ thống thành công"
+                "Fetched audit log details successfully"
         ));
     }
 }

@@ -106,7 +106,7 @@ public class AuditLogServiceImpl implements AuditLogService {
                 && filter.fromDate().isAfter(filter.toDate())) {
             throw new BusinessException(
                     ErrorCode.VALIDATION_ERROR,
-                    "Thời gian bắt đầu không được lớn hơn thời gian kết thúc"
+                    "Start date must not be after end date"
             );
         }
 
@@ -125,7 +125,7 @@ public class AuditLogServiceImpl implements AuditLogService {
         AuditLog log = auditLogRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.RESOURCE_NOT_FOUND,
-                        "Không tìm thấy nhật ký hệ thống với ID: " + id
+                        "Audit log not found with ID: " + id
                 ));
         return AuditLogResponse.from(log);
     }

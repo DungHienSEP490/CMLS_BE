@@ -9,28 +9,28 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record CreateUserRequest(
-        @NotBlank(message = "Tên đăng nhập không được để trống")
-        @Size(min = 3, max = 64, message = "Tên đăng nhập phải từ 3 đến 64 ký tự")
-        @Pattern(regexp = "^[a-zA-Z0-9._-]+$", message = "Tên đăng nhập chỉ được chứa chữ cái, chữ số, dấu chấm, gạch dưới hoặc gạch ngang")
+        @NotBlank(message = "Username must not be blank")
+        @Size(min = 3, max = 64, message = "Username must be between 3 and 64 characters")
+        @Pattern(regexp = "^[a-zA-Z0-9._-]+$", message = "Username may only contain letters, digits, dots, underscores, or hyphens")
         String username,
 
-        @NotBlank(message = "Email không được để trống")
-        @Email(message = "Email không đúng định dạng")
-        @Size(max = 150, message = "Email không được vượt quá 150 ký tự")
+        @NotBlank(message = "Email must not be blank")
+        @Email(message = "Email format is invalid")
+        @Size(max = 150, message = "Email must not exceed 150 characters")
         String email,
 
-        @NotBlank(message = "Mật khẩu không được để trống")
-        @Size(min = 8, max = 100, message = "Mật khẩu phải từ 8 đến 100 ký tự")
+        @NotBlank(message = "Password must not be blank")
+        @Size(min = 8, max = 100, message = "Password must be between 8 and 100 characters")
         String password,
 
-        @NotBlank(message = "Họ và tên không được để trống")
-        @Size(max = 150, message = "Họ và tên không được vượt quá 150 ký tự")
+        @NotBlank(message = "Full name must not be blank")
+        @Size(max = 150, message = "Full name must not exceed 150 characters")
         String fullName,
 
-        @Size(max = 20, message = "Số điện thoại không được vượt quá 20 ký tự")
+        @Size(max = 20, message = "Phone number must not exceed 20 characters")
         String phone,
 
-        @NotNull(message = "Vai trò không được để trống")
+        @NotNull(message = "Role must not be null")
         UserRole role,
 
         @Valid
