@@ -1,4 +1,4 @@
-package com.fpt.cmls.modules.customer.dto;
+package com.fpt.cmls.modules.customer.dto.request;
 
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import io.swagger.v3.oas.annotations.media.Schema;

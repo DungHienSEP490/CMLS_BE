@@ -43,7 +43,15 @@ public enum ErrorCode {
     INSUFFICIENT_STOCK("BIZ_409_STOCK", HttpStatus.CONFLICT, "Tồn kho khả dụng không đủ cho số lượng yêu cầu"),
     CREDIT_LIMIT_EXCEEDED("BIZ_409_CREDIT_LIMIT", HttpStatus.CONFLICT, "Đơn hàng vượt hạn mức tín dụng cho phép của khách hàng"),
     INVALID_STATE_TRANSITION("BIZ_409_STATE", HttpStatus.CONFLICT, "Không thể chuyển trạng thái theo quy trình hiện tại"),
-    BUSINESS_RULE_VIOLATION("BIZ_400_RULE", HttpStatus.BAD_REQUEST, "Thao tác vi phạm quy tắc nghiệp vụ");
+    BUSINESS_RULE_VIOLATION("BIZ_400_RULE", HttpStatus.BAD_REQUEST, "Thao tác vi phạm quy tắc nghiệp vụ"),
+
+    // --- Customer & Delivery Sites ---
+    CUSTOMER_NOT_FOUND("CUSTOMER_404", HttpStatus.NOT_FOUND, "Customer not found"),
+    DELIVERY_SITE_NOT_FOUND("CUSTOMER_SITE_404", HttpStatus.NOT_FOUND, "Customer delivery site not found"),
+    DELIVERY_SITE_INACTIVE_DEFAULT("CUSTOMER_SITE_409_INACTIVE_DEFAULT", HttpStatus.CONFLICT,
+            "Cannot set an inactive delivery site as default"),
+    DELIVERY_SITE_STATUS_UNCHANGED("CUSTOMER_SITE_409_STATUS_UNCHANGED", HttpStatus.CONFLICT,
+            "Customer delivery site is already in the target status");
 
     private final String code;
     private final HttpStatus httpStatus;
