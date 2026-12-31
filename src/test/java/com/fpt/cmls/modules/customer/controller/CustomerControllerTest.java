@@ -281,13 +281,13 @@ class CustomerControllerTest {
     @Test
     void getCustomerDetail_whenNotFound_returns404() throws Exception {
         when(customerService.getCustomerDetail(999L))
-                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng với ID 999"));
+                .thenThrow(new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND, "Customer not found with id: 999"));
 
         mockMvc.perform(get("/api/customers/999")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.SALES)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("COMMON_404"));
+                .andExpect(jsonPath("$.code").value("CUSTOMER_404"));
     }
 
     @ParameterizedTest
@@ -393,7 +393,7 @@ class CustomerControllerTest {
     @Test
     void createCustomer_whenDuplicateCode_returns409() throws Exception {
         when(customerService.createCustomer(any(CreateCustomerRequest.class)))
-                .thenThrow(new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Mã khách hàng 'KH-NT01' đã tồn tại trong hệ thống"));
+                .thenThrow(new BusinessException(ErrorCode.CUSTOMER_CODE_DUPLICATE, "Customer code 'KH-NT01' already exists"));
 
         String body = """
                 {
@@ -410,7 +410,7 @@ class CustomerControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("DB_409_DUPLICATE"));
+                .andExpect(jsonPath("$.code").value("CUSTOMER_409_CODE_DUPLICATE"));
     }
 
     @ParameterizedTest
@@ -511,7 +511,7 @@ class CustomerControllerTest {
     @Test
     void updateCustomer_whenNotFound_returns404() throws Exception {
         when(customerService.updateCustomer(any(Long.class), any(UpdateCustomerRequest.class)))
-                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng với ID 999"));
+                .thenThrow(new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND, "Customer not found with id: 999"));
 
         String body = """
                 {
@@ -527,7 +527,7 @@ class CustomerControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("COMMON_404"));
+                .andExpect(jsonPath("$.code").value("CUSTOMER_404"));
     }
 
     @ParameterizedTest
@@ -600,7 +600,7 @@ class CustomerControllerTest {
     @Test
     void updateCustomerStatus_whenSameStatus_returns409() throws Exception {
         when(customerService.updateCustomerStatus(any(Long.class), any(UpdateCustomerStatusRequest.class)))
-                .thenThrow(new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "Khách hàng hiện đã ở trạng thái 'Đang hoạt động'"));
+                .thenThrow(new BusinessException(ErrorCode.CUSTOMER_STATUS_UNCHANGED, "Customer id 1 is already in status 'ACTIVE'"));
 
         String body = """
                 {
@@ -614,13 +614,13 @@ class CustomerControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("BIZ_409_STATE"));
+                .andExpect(jsonPath("$.code").value("CUSTOMER_409_STATUS_UNCHANGED"));
     }
 
     @Test
     void updateCustomerStatus_whenNotFound_returns404() throws Exception {
         when(customerService.updateCustomerStatus(any(Long.class), any(UpdateCustomerStatusRequest.class)))
-                .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy khách hàng với ID 999"));
+                .thenThrow(new BusinessException(ErrorCode.CUSTOMER_NOT_FOUND, "Customer not found with id: 999"));
 
         String body = """
                 {
@@ -634,7 +634,7 @@ class CustomerControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenFor(UserRole.ADMIN)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.code").value("COMMON_404"));
+                .andExpect(jsonPath("$.code").value("CUSTOMER_404"));
     }
 
     private String tokenFor(UserRole role) {
