@@ -21,6 +21,16 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RefreshToken> findForUpdateByTokenHash(String tokenHash);
 
+    @Modifying
+    @Query("""
+            update RefreshToken token
+            set token.revokedAt = :revokedAt
+            where token.tokenHash = :tokenHash
+              and token.revokedAt is null
+              and token.expiresAt > :revokedAt
+            """)
+    void revokeActiveByTokenHash(@Param("tokenHash") String tokenHash, @Param("revokedAt") Instant revokedAt);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE RefreshToken rt SET rt.revokedAt = :revokedAt WHERE rt.user.id = :userId AND rt.revokedAt IS NULL")
     int revokeAllActiveByUserId(@Param("userId") Long userId, @Param("revokedAt") Instant revokedAt);

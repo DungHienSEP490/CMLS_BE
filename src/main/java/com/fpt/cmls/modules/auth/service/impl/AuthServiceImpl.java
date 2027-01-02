@@ -61,11 +61,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public RefreshTokenResponse refresh(String refreshToken) {
-        if (refreshToken == null || !REFRESH_TOKEN_FORMAT.matcher(refreshToken).matches()) {
-            throw new BusinessException(ErrorCode.INVALID_TOKEN);
-        }
-
-        String tokenHash = hashRefreshToken(refreshToken);
+        String tokenHash = requireRefreshTokenHash(refreshToken);
         Long userId = refreshTokenRepository.findUserIdByTokenHash(tokenHash)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
 
@@ -85,6 +81,21 @@ public class AuthServiceImpl implements AuthService {
                 .accessToken(accessToken)
                 .refreshToken(nextRefreshToken)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void logout(String refreshToken) {
+        String tokenHash = requireRefreshTokenHash(refreshToken);
+        Instant revokedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        refreshTokenRepository.revokeActiveByTokenHash(tokenHash, revokedAt);
+    }
+
+    private String requireRefreshTokenHash(String refreshToken) {
+        if (refreshToken == null || !REFRESH_TOKEN_FORMAT.matcher(refreshToken).matches()) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
+        return hashRefreshToken(refreshToken);
     }
 
     private String generateAccessToken(User user) {

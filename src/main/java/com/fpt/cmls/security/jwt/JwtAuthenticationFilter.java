@@ -36,8 +36,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
+        String contextPath = request.getContextPath();
+        String requestUri = request.getRequestURI();
         return HttpMethod.POST.matches(request.getMethod())
-                && request.getRequestURI().equals(request.getContextPath() + "/api/auth/refresh");
+                && (requestUri.equals(contextPath + "/api/auth/refresh")
+                || requestUri.equals(contextPath + "/api/auth/logout"));
     }
 
     @Override

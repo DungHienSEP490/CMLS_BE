@@ -24,4 +24,12 @@ public interface AuthService {
      * @throws BusinessException if the token or account is invalid
      */
     RefreshTokenResponse refresh(String refreshToken);
+
+    /**
+     * Revokes the presented refresh token if it is still active.
+     *
+     * @param refreshToken the opaque token presented by the client
+     * @throws BusinessException if the token is missing or malformed
+     */
+    void logout(String refreshToken);
 }
