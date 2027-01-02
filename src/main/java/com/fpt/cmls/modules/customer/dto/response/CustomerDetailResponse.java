@@ -1,4 +1,4 @@
-package com.fpt.cmls.modules.customer.dto;
+package com.fpt.cmls.modules.customer.dto.response;
 
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
@@ -10,12 +10,13 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class CustomerListItemResponse {
+public class CustomerDetailResponse {
 
     private Long id;
     private String customerCode;
@@ -34,9 +35,15 @@ public class CustomerListItemResponse {
     private String notes;
     private Instant createdAt;
     private Instant updatedAt;
+    private List<CustomerDeliverySiteResponse> deliverySites;
+    private CustomerDebtSummaryResponse debtSummary;
 
-    public static CustomerListItemResponse from(Customer customer) {
-        return CustomerListItemResponse.builder()
+    public static CustomerDetailResponse from(
+            Customer customer,
+            List<CustomerDeliverySiteResponse> deliverySites,
+            CustomerDebtSummaryResponse debtSummary
+    ) {
+        return CustomerDetailResponse.builder()
                 .id(customer.getId())
                 .customerCode(customer.getCustomerCode())
                 .name(customer.getName())
@@ -48,12 +55,14 @@ public class CustomerListItemResponse {
                 .contactPerson(customer.getContactPerson())
                 .billingAddress(customer.getBillingAddress())
                 .creditLimit(customer.getCreditLimit())
-                .currentDebt(customer.getCurrentDebt() != null ? customer.getCurrentDebt() : BigDecimal.ZERO)
+                .currentDebt(customer.getCurrentDebt())
                 .paymentTermDays(customer.getPaymentTermDays())
                 .status(customer.getStatus())
                 .notes(customer.getNotes())
                 .createdAt(customer.getCreatedAt())
                 .updatedAt(customer.getUpdatedAt())
+                .deliverySites(deliverySites)
+                .debtSummary(debtSummary)
                 .build();
     }
 }

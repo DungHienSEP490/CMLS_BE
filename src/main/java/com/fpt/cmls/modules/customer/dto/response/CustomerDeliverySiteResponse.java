@@ -1,4 +1,4 @@
-package com.fpt.cmls.modules.customer.dto;
+package com.fpt.cmls.modules.customer.dto.response;
 
 import com.fpt.cmls.modules.customer.model.entity.CustomerDeliverySite;
 import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;

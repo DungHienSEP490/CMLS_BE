@@ -1,11 +1,11 @@
 package com.fpt.cmls.modules.customer.service;
 
 import com.fpt.cmls.common.dto.PageResponse;
-import com.fpt.cmls.modules.customer.dto.CreateCustomerRequest;
-import com.fpt.cmls.modules.customer.dto.CustomerDetailResponse;
-import com.fpt.cmls.modules.customer.dto.CustomerListItemResponse;
-import com.fpt.cmls.modules.customer.dto.UpdateCustomerRequest;
-import com.fpt.cmls.modules.customer.dto.UpdateCustomerStatusRequest;
+import com.fpt.cmls.modules.customer.dto.request.CreateCustomerRequest;
+import com.fpt.cmls.modules.customer.dto.request.UpdateCustomerRequest;
+import com.fpt.cmls.modules.customer.dto.request.UpdateCustomerStatusRequest;
+import com.fpt.cmls.modules.customer.dto.response.CustomerDetailResponse;
+import com.fpt.cmls.modules.customer.dto.response.CustomerListItemResponse;
 import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 

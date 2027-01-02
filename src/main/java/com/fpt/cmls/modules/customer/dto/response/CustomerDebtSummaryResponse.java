@@ -1,4 +1,4 @@
-package com.fpt.cmls.modules.customer.dto;
+package com.fpt.cmls.modules.customer.dto.response;
 
 import com.fpt.cmls.modules.customer.model.entity.Customer;
 import com.fpt.cmls.modules.customer.repository.CustomerDebtSummaryProjection;
