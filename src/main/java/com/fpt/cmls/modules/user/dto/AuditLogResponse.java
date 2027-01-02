@@ -31,7 +31,7 @@ public record AuditLogResponse(
                 actor != null ? actor.getId() : null,
                 actor != null ? actor.getUsername() : null,
                 actor != null ? actor.getFullName() : null,
-                actor != null ? actor.getRole() : null,
+                actor != null ? actor.getRole().getCode() : null,
                 log.getModule(),
                 log.getAction(),
                 log.getEntityType(),

@@ -15,7 +15,10 @@ import com.fpt.cmls.modules.customer.model.enums.CustomerStatus;
 import com.fpt.cmls.modules.customer.model.enums.CustomerTier;
 import com.fpt.cmls.modules.customer.model.enums.RoadAccessType;
 import com.fpt.cmls.modules.customer.service.CustomerService;
+import com.fpt.cmls.modules.user.dto.UserAccess;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
+import com.fpt.cmls.modules.user.model.enums.UserStatus;
+import com.fpt.cmls.modules.user.service.UserService;
 import com.fpt.cmls.security.config.SecurityConfig;
 import com.fpt.cmls.security.jwt.JwtAccessDeniedHandler;
 import com.fpt.cmls.security.jwt.JwtAuthenticationEntryPoint;
@@ -36,6 +39,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -74,6 +80,9 @@ class CustomerControllerTest {
 
     @MockitoBean
     private CustomerService customerService;
+
+    @MockitoBean
+    private UserService userService;
 
     @ParameterizedTest
     @EnumSource(value = UserRole.class, names = {"ADMIN", "SALES", "ACCOUNTANT"})
@@ -638,6 +647,9 @@ class CustomerControllerTest {
     }
 
     private String tokenFor(UserRole role) {
-        return jwtTokenProvider.generateAccessToken(1L, role.name().toLowerCase(), role.name(), role);
+        String username = role.name().toLowerCase(Locale.ROOT);
+        UserAccess access = new UserAccess(1L, username, role.name(), role, UserStatus.ACTIVE, Set.of());
+        when(userService.findUserAccess(1L)).thenReturn(Optional.of(access));
+        return jwtTokenProvider.generateAccessToken(1L, username, role.name(), role);
     }
 }

@@ -35,7 +35,7 @@ public record UserDetailResponse(
                 user.getFullName(),
                 user.getPhone(),
                 user.getAvatarUrl(),
-                user.getRole(),
+                user.getRole().getCode(),
                 user.getStatus(),
                 user.getLastLoginAt(),
                 createdBy != null ? createdBy.getId() : null,
