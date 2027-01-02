@@ -4,6 +4,7 @@ import com.fpt.cmls.common.exception.BusinessException;
 import com.fpt.cmls.common.exception.ErrorCode;
 import com.fpt.cmls.modules.auth.dto.request.LoginRequest;
 import com.fpt.cmls.modules.auth.dto.response.LoginResponse;
+import com.fpt.cmls.modules.auth.dto.response.RefreshTokenResponse;
 import com.fpt.cmls.modules.auth.model.entity.RefreshToken;
 import com.fpt.cmls.modules.auth.repository.RefreshTokenRepository;
 import com.fpt.cmls.modules.auth.service.AuthService;
@@ -26,14 +27,17 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
     private static final int REFRESH_TOKEN_BYTES = 32;
+    private static final Pattern REFRESH_TOKEN_FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final AuthenticationManager authenticationManager;
     private final UserService userService;
@@ -48,20 +52,58 @@ public class AuthServiceImpl implements AuthService {
         User user = userService.recordSuccessfulLogin(principal.getUserId(), request.username(), principal.getPassword());
 
         Instant signedInAt = user.getLastLoginAt();
-        String accessToken = jwtTokenProvider.generateAccessToken(
-                user.getId(), user.getUsername(), user.getFullName(), user.getRole().getCode());
+        String accessToken = generateAccessToken(user);
+        String refreshToken = issueRefreshToken(user, signedInAt,
+                signedInAt.plusMillis(jwtTokenProvider.getRefreshTokenExpirationMs()));
+        return LoginResponse.toLoginResponse(accessToken, refreshToken, user);
+    }
 
+    @Override
+    @Transactional
+    public RefreshTokenResponse refresh(String refreshToken) {
+        if (refreshToken == null || !REFRESH_TOKEN_FORMAT.matcher(refreshToken).matches()) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
+
+        String tokenHash = hashRefreshToken(refreshToken);
+        Long userId = refreshTokenRepository.findUserIdByTokenHash(tokenHash)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+
+        // Lock the user before the token, as account locking revokes tokens in the same order.
+        User user = userService.lockActiveUserForRefresh(userId);
+        RefreshToken previousToken = refreshTokenRepository.findForUpdateByTokenHash(tokenHash)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+        Instant rotatedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        if (!previousToken.isUsableAt(rotatedAt)) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
+
+        previousToken.revoke(rotatedAt);
+        String accessToken = generateAccessToken(user);
+        String nextRefreshToken = issueRefreshToken(user, rotatedAt, previousToken.getExpiresAt());
+        return RefreshTokenResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(nextRefreshToken)
+                .build();
+    }
+
+    private String generateAccessToken(User user) {
+        return jwtTokenProvider.generateAccessToken(
+                user.getId(), user.getUsername(), user.getFullName(), user.getRole().getCode());
+    }
+
+    private String issueRefreshToken(User user, Instant createdAt, Instant expiresAt) {
         byte[] randomBytes = new byte[REFRESH_TOKEN_BYTES];
         secureRandom.nextBytes(randomBytes);
         String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
         refreshTokenRepository.save(RefreshToken.builder()
                 .user(user)
                 .tokenHash(hashRefreshToken(refreshToken))
-                .createdAt(signedInAt)
-                .expiresAt(signedInAt.plusMillis(jwtTokenProvider.getRefreshTokenExpirationMs()))
+                .createdAt(createdAt)
+                .expiresAt(expiresAt)
                 .build());
 
-        return LoginResponse.toLoginResponse(accessToken, refreshToken, user);
+        return refreshToken;
     }
 
     private AuthenticatedUser authenticate(LoginRequest request) {

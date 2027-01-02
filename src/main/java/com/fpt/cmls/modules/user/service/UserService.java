@@ -47,6 +47,15 @@ public interface UserService {
      */
     User recordSuccessfulLogin(Long userId, String username, String authenticatedPasswordHash);
 
+    /**
+     * Locks the account for the surrounding refresh transaction and checks its status.
+     *
+     * @param userId the owner of the stored refresh token
+     * @return the locked active account
+     * @throws BusinessException if the account is missing or inactive
+     */
+    User lockActiveUserForRefresh(Long userId);
+
     UserDetailResponse lockUser(Long id, String reason);
 
     UserDetailResponse unlockUser(Long id, String reason);

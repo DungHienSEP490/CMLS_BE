@@ -99,6 +99,14 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User lockActiveUserForRefresh(Long userId) {
+        return userRepository.findForUpdateById(userId)
+                .filter(user -> user.getStatus() == UserStatus.ACTIVE)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public PageResponse<UserSummaryResponse> getUsers(
             UserFilterRequest filter,

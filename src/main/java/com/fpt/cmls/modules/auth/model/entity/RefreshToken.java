@@ -56,6 +56,25 @@ public class RefreshToken {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /**
+     * Checks whether this token can still be used for refresh.
+     *
+     * @param time the instant at which the token is checked
+     * @return whether the token is unrevoked and unexpired
+     */
+    public boolean isUsableAt(Instant time) {
+        return revokedAt == null && expiresAt.isAfter(time);
+    }
+
+    /**
+     * Retires this token as part of a rotation.
+     *
+     * @param time the instant at which the token is revoked
+     */
+    public void revoke(Instant time) {
+        this.revokedAt = time;
+    }
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
