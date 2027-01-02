@@ -39,6 +39,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -79,6 +80,22 @@ public class UserServiceImpl implements UserService {
     public Optional<UserAccess> findUserAccess(Long userId) {
         List<UserAccessRow> rows = userRepository.findAccessByUserId(userId);
         return rows.isEmpty() ? Optional.empty() : Optional.of(RbacMapper.toUserAccess(rows));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User recordSuccessfulLogin(Long userId, String username, String authenticatedPasswordHash) {
+        User user = userRepository.findForUpdateById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+
+        if (user.getStatus() != UserStatus.ACTIVE
+                || !user.getUsername().equalsIgnoreCase(username)
+                || !user.getPasswordHash().equals(authenticatedPasswordHash)) {
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+        }
+
+        user.recordSuccessfulLogin(Instant.now());
+        return user;
     }
 
     @Override

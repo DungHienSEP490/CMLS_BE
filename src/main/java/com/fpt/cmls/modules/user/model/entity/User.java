@@ -94,6 +94,15 @@ public class User {
         this.role = role;
     }
 
+    /**
+     * Records the latest successful sign-in.
+     *
+     * @param signedInAt the sign-in timestamp
+     */
+    public void recordSuccessfulLogin(@NonNull Instant signedInAt) {
+        this.lastLoginAt = signedInAt;
+    }
+
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();

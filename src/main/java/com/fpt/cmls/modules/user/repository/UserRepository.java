@@ -5,6 +5,7 @@ import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
 import com.fpt.cmls.modules.user.repository.projection.UserAccessRow;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -23,6 +24,9 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     boolean existsByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
+
+    @EntityGraph(attributePaths = "role")
+    Optional<User> findByUsernameIgnoreCase(String username);
 
     long countByRoleCodeAndStatus(UserRole roleCode, UserStatus status);
 
