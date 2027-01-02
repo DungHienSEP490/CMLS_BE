@@ -27,7 +27,7 @@ public record UserSummaryResponse(
                 user.getFullName(),
                 user.getPhone(),
                 user.getAvatarUrl(),
-                user.getRole(),
+                user.getRole().getCode(),
                 user.getStatus(),
                 user.getLastLoginAt(),
                 user.getCreatedAt(),

@@ -7,22 +7,28 @@ import com.fpt.cmls.modules.auth.repository.RefreshTokenRepository;
 import com.fpt.cmls.modules.fleet.model.entity.Driver;
 import com.fpt.cmls.modules.fleet.model.enums.DriverAvailabilityStatus;
 import com.fpt.cmls.modules.fleet.repository.DriverRepository;
+import com.fpt.cmls.modules.user.constant.PermissionCodes;
 import com.fpt.cmls.modules.user.dto.CreateUserRequest;
 import com.fpt.cmls.modules.user.dto.DriverProfileRequest;
 import com.fpt.cmls.modules.user.dto.UpdateUserRequest;
+import com.fpt.cmls.modules.user.dto.UserAccess;
 import com.fpt.cmls.modules.user.dto.UserDetailResponse;
 import com.fpt.cmls.modules.user.dto.UserFilterRequest;
 import com.fpt.cmls.modules.user.dto.UserSummaryResponse;
+import com.fpt.cmls.modules.user.mapper.RbacMapper;
+import com.fpt.cmls.modules.user.model.entity.Role;
 import com.fpt.cmls.modules.user.model.entity.User;
 import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
+import com.fpt.cmls.modules.user.repository.RoleRepository;
 import com.fpt.cmls.modules.user.repository.UserRepository;
+import com.fpt.cmls.modules.user.repository.projection.UserAccessRow;
 import com.fpt.cmls.modules.user.service.AuditLogService;
 import com.fpt.cmls.modules.user.service.UserService;
+import com.fpt.cmls.modules.user.service.UserSpecification;
 import com.fpt.cmls.security.AuthenticatedUser;
 import com.fpt.cmls.security.CurrentUserProvider;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -30,16 +36,18 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Slf4j
@@ -60,11 +68,35 @@ public class UserServiceImpl implements UserService {
     );
 
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final DriverRepository driverRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUserProvider currentUserProvider;
     private final AuditLogService auditLogService;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UserAccess> findUserAccess(Long userId) {
+        List<UserAccessRow> rows = userRepository.findAccessByUserId(userId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(RbacMapper.toUserAccess(rows));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User recordSuccessfulLogin(Long userId, String username, String authenticatedPasswordHash) {
+        User user = userRepository.findForUpdateById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+
+        if (user.getStatus() != UserStatus.ACTIVE
+                || !user.getUsername().equalsIgnoreCase(username)
+                || !user.getPasswordHash().equals(authenticatedPasswordHash)) {
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+        }
+
+        user.recordSuccessfulLogin(Instant.now());
+        return user;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -77,9 +109,10 @@ public class UserServiceImpl implements UserService {
     ) {
         String safeSortBy = (sortBy != null && ALLOWED_SORT_FIELDS.contains(sortBy)) ? sortBy : "createdAt";
         Sort.Direction direction = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
-        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(direction, safeSortBy));
+        String sortProperty = "role".equals(safeSortBy) ? "role.code" : safeSortBy;
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(direction, sortProperty));
 
-        Specification<User> spec = buildSpecification(filter);
+        Specification<User> spec = UserSpecification.matchesFilters(filter);
         Page<User> resultPage = userRepository.findAll(spec, pageable);
         return PageResponse.from(resultPage, UserSummaryResponse::from);
     }
@@ -88,7 +121,7 @@ public class UserServiceImpl implements UserService {
     @Transactional(readOnly = true)
     public UserDetailResponse getUserById(Long id) {
         User user = findUserOrThrow(id);
-        Driver driver = user.getRole() == UserRole.DRIVER
+        Driver driver = user.getRole().getCode() == UserRole.DRIVER
                 ? driverRepository.findByUserId(user.getId()).orElse(null)
                 : null;
         return UserDetailResponse.from(user, driver);
@@ -132,7 +165,7 @@ public class UserServiceImpl implements UserService {
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .fullName(fullName)
                 .phone(phone)
-                .role(request.role())
+                .role(findRoleOrThrow(request.role()))
                 .status(UserStatus.ACTIVE)
                 .createdBy(actorRef)
                 .updatedBy(actorRef)
@@ -175,7 +208,7 @@ public class UserServiceImpl implements UserService {
                 "Created user id={} username={} role={} withDriverProfile={}",
                 savedUser.getId(),
                 savedUser.getUsername(),
-                savedUser.getRole(),
+                savedUser.getRole().getCode(),
                 savedDriver != null
         );
 
@@ -185,43 +218,28 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserDetailResponse updateUser(Long id, UpdateUserRequest request) {
-        User user = findUserOrThrow(id);
+        User user = lockUserOrThrow(id);
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmailIgnoreCaseAndIdNot(email, id)) {
             throw new BusinessException(ErrorCode.DUPLICATE_RESOURCE, "Email is already in use by another account");
         }
 
-        Long actorId = currentUserProvider.getCurrentUserOptional()
-                .map(AuthenticatedUser::getUserId)
-                .orElse(null);
-
-        boolean roleChanged = user.getRole() != request.role();
-        if (roleChanged) {
-            if (actorId != null && actorId.equals(id) && request.role() != UserRole.ADMIN) {
-                throw new BusinessException(
-                        ErrorCode.BUSINESS_RULE_VIOLATION,
-                        "You cannot demote your own administrator role"
-                );
-            }
-            if (user.getRole() == UserRole.ADMIN
-                    && request.role() != UserRole.ADMIN
-                    && user.getStatus() == UserStatus.ACTIVE
-                    && userRepository.countByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) <= 1) {
-                throw new BusinessException(
-                        ErrorCode.BUSINESS_RULE_VIOLATION,
-                        "Cannot demote the last active administrator in the system"
-                );
-            }
-        }
-
         Map<String, Object> oldValues = buildUserSnapshot(user);
+        boolean roleChanged = user.getRole().getCode() != request.role();
+        if (roleChanged) {
+            AuthenticatedUser actor = currentUserProvider.getCurrentUser();
+            if (actor.getAuthorities().stream()
+                    .noneMatch(authority -> PermissionCodes.USER_ROLE_ASSIGN.equals(authority.getAuthority()))) {
+                throw new BusinessException(ErrorCode.ACCESS_DENIED);
+            }
+            changeRole(user, request.role(), actor.getUserId());
+        }
 
         user.setFullName(request.fullName().trim());
         user.setEmail(email);
         user.setPhone(normalizeNullable(request.phone()));
         user.setAvatarUrl(normalizeNullable(request.avatarUrl()));
-        user.setRole(request.role());
         user.setUpdatedBy(resolveActorReference());
 
         User savedUser = userRepository.save(user);
@@ -241,14 +259,35 @@ public class UserServiceImpl implements UserService {
                 "Updated user id={} username={} role={} roleChanged={}",
                 savedUser.getId(),
                 savedUser.getUsername(),
-                savedUser.getRole(),
+                savedUser.getRole().getCode(),
                 roleChanged
         );
 
-        Driver driver = savedUser.getRole() == UserRole.DRIVER
+        Driver driver = savedUser.getRole().getCode() == UserRole.DRIVER
                 ? driverRepository.findByUserId(savedUser.getId()).orElse(null)
                 : null;
         return UserDetailResponse.from(savedUser, driver);
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('" + PermissionCodes.USER_ROLE_ASSIGN + "')")
+    @Transactional
+    public void assignRole(Long userId, UserRole roleCode) {
+        if (userId == null || userId <= 0 || roleCode == null) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        User user = lockUserOrThrow(userId);
+        UserRole previousRole = user.getRole().getCode();
+        if (previousRole == roleCode) {
+            return;
+        }
+
+        Long actorId = currentUserProvider.getCurrentUserId();
+        changeRole(user, roleCode, actorId);
+        user.setUpdatedBy(userRepository.getReferenceById(actorId));
+        auditLogService.record(AuditModule.USER, "USER_ROLE_ASSIGNED", "USER", userId,
+                Map.of("role", previousRole.name()), Map.of("role", roleCode.name()), null);
     }
 
     @Override
@@ -258,7 +297,7 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Lock reason is required");
         }
 
-        User user = findUserOrThrow(id);
+        User user = lockUserOrThrow(id);
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "User account is already locked");
         }
@@ -274,14 +313,7 @@ public class UserServiceImpl implements UserService {
             );
         }
 
-        if (user.getRole() == UserRole.ADMIN
-                && user.getStatus() == UserStatus.ACTIVE
-                && userRepository.countByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) <= 1) {
-            throw new BusinessException(
-                    ErrorCode.BUSINESS_RULE_VIOLATION,
-                    "Cannot lock the last active administrator in the system"
-            );
-        }
+        protectLastActiveAdmin(user, "Cannot lock the last active administrator in the system");
 
         Map<String, Object> oldValues = Map.of("status", user.getStatus().name());
 
@@ -312,7 +344,7 @@ public class UserServiceImpl implements UserService {
                 revokedTokens
         );
 
-        Driver driver = savedUser.getRole() == UserRole.DRIVER
+        Driver driver = savedUser.getRole().getCode() == UserRole.DRIVER
                 ? driverRepository.findByUserId(savedUser.getId()).orElse(null)
                 : null;
         return UserDetailResponse.from(savedUser, driver);
@@ -321,7 +353,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public UserDetailResponse unlockUser(Long id, String reason) {
-        User user = findUserOrThrow(id);
+        User user = lockUserOrThrow(id);
         if (user.getStatus() == UserStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.INVALID_STATE_TRANSITION, "User account is already active");
         }
@@ -346,7 +378,7 @@ public class UserServiceImpl implements UserService {
 
         log.info("Unlocked user id={} username={}", savedUser.getId(), savedUser.getUsername());
 
-        Driver driver = savedUser.getRole() == UserRole.DRIVER
+        Driver driver = savedUser.getRole().getCode() == UserRole.DRIVER
                 ? driverRepository.findByUserId(savedUser.getId()).orElse(null)
                 : null;
         return UserDetailResponse.from(savedUser, driver);
@@ -360,38 +392,47 @@ public class UserServiceImpl implements UserService {
                 ));
     }
 
+    private User lockUserOrThrow(Long id) {
+        return userRepository.findForUpdateById(id)
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.RESOURCE_NOT_FOUND,
+                        "User not found with ID: " + id
+                ));
+    }
+
+    private Role findRoleOrThrow(UserRole roleCode) {
+        return roleRepository.findByCode(roleCode)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    private void changeRole(User user, UserRole roleCode, Long actorId) {
+        if (user.getRole().getCode() == UserRole.ADMIN && roleCode != UserRole.ADMIN) {
+            if (user.getId().equals(actorId)) {
+                throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION,
+                        "You cannot demote your own administrator role");
+            }
+            protectLastActiveAdmin(user, "Cannot demote the last active administrator in the system");
+        }
+        user.assignRole(findRoleOrThrow(roleCode));
+    }
+
+    private void protectLastActiveAdmin(User user, String message) {
+        if (user.getRole().getCode() != UserRole.ADMIN || user.getStatus() != UserStatus.ACTIVE) {
+            return;
+        }
+        // Lock the shared role row so changes to different admin accounts serialize.
+        roleRepository.findForUpdateByCode(UserRole.ADMIN)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (userRepository.countByRoleCodeAndStatus(UserRole.ADMIN, UserStatus.ACTIVE) <= 1) {
+            throw new BusinessException(ErrorCode.BUSINESS_RULE_VIOLATION, message);
+        }
+    }
+
     private User resolveActorReference() {
         return currentUserProvider.getCurrentUserOptional()
                 .map(AuthenticatedUser::getUserId)
                 .map(userRepository::getReferenceById)
                 .orElse(null);
-    }
-
-    private Specification<User> buildSpecification(UserFilterRequest filter) {
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (filter == null) {
-                return cb.conjunction();
-            }
-
-            if (filter.keyword() != null && !filter.keyword().isBlank()) {
-                String pattern = "%" + filter.keyword().trim().toLowerCase(Locale.ROOT) + "%";
-                predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("username")), pattern),
-                        cb.like(cb.lower(root.get("fullName")), pattern),
-                        cb.like(cb.lower(root.get("email")), pattern),
-                        cb.like(cb.lower(cb.coalesce(root.get("phone"), "")), pattern)
-                ));
-            }
-            if (filter.role() != null) {
-                predicates.add(cb.equal(root.get("role"), filter.role()));
-            }
-            if (filter.status() != null) {
-                predicates.add(cb.equal(root.get("status"), filter.status()));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
     }
 
     private Map<String, Object> buildUserSnapshot(User user) {
@@ -400,7 +441,7 @@ public class UserServiceImpl implements UserService {
         snapshot.put("email", user.getEmail());
         snapshot.put("fullName", user.getFullName());
         snapshot.put("phone", user.getPhone());
-        snapshot.put("role", user.getRole() != null ? user.getRole().name() : null);
+        snapshot.put("role", user.getRole().getCode().name());
         snapshot.put("status", user.getStatus() != null ? user.getStatus().name() : null);
         return snapshot;
     }

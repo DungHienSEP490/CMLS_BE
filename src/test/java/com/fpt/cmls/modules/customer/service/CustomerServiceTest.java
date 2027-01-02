@@ -18,6 +18,7 @@ import com.fpt.cmls.modules.customer.repository.CustomerDeliverySiteRepository;
 import com.fpt.cmls.modules.customer.repository.CustomerRepository;
 import com.fpt.cmls.modules.customer.service.impl.CustomerServiceImpl;
 import com.fpt.cmls.modules.user.model.entity.AuditLog;
+import com.fpt.cmls.modules.user.model.entity.Role;
 import com.fpt.cmls.modules.user.model.entity.User;
 import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
@@ -338,7 +339,8 @@ class CustomerServiceTest {
                 .creditLimit(new BigDecimal("300000000"))
                 .build();
 
-        User actor = User.builder().id(2L).username("sales01").build();
+        User actor = User.builder().id(2L).username("sales01")
+                .role(Role.builder().code(UserRole.SALES).name("Sales").build()).build();
         AuthenticatedUser authUser = AuthenticatedUser.fromJwtClaims(2L, "sales01", "Sales 01", UserRole.SALES);
 
         when(customerRepository.existsByCustomerCodeIgnoreCase("KH-NT02")).thenReturn(false);
@@ -435,7 +437,8 @@ class CustomerServiceTest {
                 .notes("  Cập nhật thông tin  ")
                 .build();
 
-        User actor = User.builder().id(2L).username("sales01").build();
+        User actor = User.builder().id(2L).username("sales01")
+                .role(Role.builder().code(UserRole.SALES).name("Sales").build()).build();
         AuthenticatedUser authUser = AuthenticatedUser.fromJwtClaims(2L, "sales01", "Sales 01", UserRole.SALES);
 
         when(customerRepository.findById(1L)).thenReturn(Optional.of(existing));
@@ -491,7 +494,8 @@ class CustomerServiceTest {
                 .reason("  Tạm ngưng hợp tác  ")
                 .build();
 
-        User actor = User.builder().id(1L).username("admin").build();
+        User actor = User.builder().id(1L).username("admin")
+                .role(Role.builder().code(UserRole.ADMIN).name("Admin").build()).build();
         AuthenticatedUser authUser = AuthenticatedUser.fromJwtClaims(1L, "admin", "Admin", UserRole.ADMIN);
 
         when(customerRepository.findById(1L)).thenReturn(Optional.of(existing));

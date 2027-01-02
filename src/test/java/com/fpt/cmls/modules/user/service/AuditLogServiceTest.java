@@ -6,6 +6,7 @@ import com.fpt.cmls.common.exception.ErrorCode;
 import com.fpt.cmls.modules.user.dto.AuditLogFilterRequest;
 import com.fpt.cmls.modules.user.dto.AuditLogResponse;
 import com.fpt.cmls.modules.user.model.entity.AuditLog;
+import com.fpt.cmls.modules.user.model.entity.Role;
 import com.fpt.cmls.modules.user.model.entity.User;
 import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
@@ -54,7 +55,8 @@ class AuditLogServiceTest {
     @Test
     void record_withAuthenticatedActor_savesAppendOnlyAuditLog() {
         AuthenticatedUser actor = AuthenticatedUser.fromJwtClaims(1L, "admin", "Nguyễn Văn Dũng", UserRole.ADMIN);
-        User actorEntity = User.builder().id(1L).username("admin").fullName("Nguyễn Văn Dũng").role(UserRole.ADMIN).build();
+        Role admin = Role.builder().code(UserRole.ADMIN).name("Admin").build();
+        User actorEntity = User.builder().id(1L).username("admin").fullName("Nguyễn Văn Dũng").role(admin).build();
 
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(actor));
         when(userRepository.getReferenceById(1L)).thenReturn(actorEntity);
@@ -104,7 +106,8 @@ class AuditLogServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void getAuditLogs_withFilters_returnsPagedAuditLogs() {
-        User actor = User.builder().id(4L).username("accountant01").fullName("Phạm Thị Thu Hiền").role(UserRole.ACCOUNTANT).build();
+        Role accountant = Role.builder().code(UserRole.ACCOUNTANT).name("Accountant").build();
+        User actor = User.builder().id(4L).username("accountant01").fullName("Phạm Thị Thu Hiền").role(accountant).build();
         AuditLog log = AuditLog.builder()
                 .id(1L)
                 .actorUser(actor)

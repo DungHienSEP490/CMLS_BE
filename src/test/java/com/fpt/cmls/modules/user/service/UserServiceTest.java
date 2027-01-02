@@ -8,16 +8,20 @@ import com.fpt.cmls.modules.fleet.model.entity.Driver;
 import com.fpt.cmls.modules.fleet.model.enums.DriverAvailabilityStatus;
 import com.fpt.cmls.modules.fleet.model.enums.DriverLicenseClass;
 import com.fpt.cmls.modules.fleet.repository.DriverRepository;
+import com.fpt.cmls.modules.user.constant.PermissionCodes;
 import com.fpt.cmls.modules.user.dto.CreateUserRequest;
 import com.fpt.cmls.modules.user.dto.DriverProfileRequest;
 import com.fpt.cmls.modules.user.dto.UpdateUserRequest;
+import com.fpt.cmls.modules.user.dto.UserAccess;
 import com.fpt.cmls.modules.user.dto.UserDetailResponse;
 import com.fpt.cmls.modules.user.dto.UserFilterRequest;
 import com.fpt.cmls.modules.user.dto.UserSummaryResponse;
+import com.fpt.cmls.modules.user.model.entity.Role;
 import com.fpt.cmls.modules.user.model.entity.User;
 import com.fpt.cmls.modules.user.model.enums.AuditModule;
 import com.fpt.cmls.modules.user.model.enums.UserRole;
 import com.fpt.cmls.modules.user.model.enums.UserStatus;
+import com.fpt.cmls.modules.user.repository.RoleRepository;
 import com.fpt.cmls.modules.user.repository.UserRepository;
 import com.fpt.cmls.modules.user.service.impl.UserServiceImpl;
 import com.fpt.cmls.security.AuthenticatedUser;
@@ -38,6 +42,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,6 +58,9 @@ class UserServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private RoleRepository roleRepository;
 
     @Mock
     private DriverRepository driverRepository;
@@ -73,7 +81,8 @@ class UserServiceTest {
     private UserServiceImpl userService;
 
     private static AuthenticatedUser mockAdmin() {
-        return AuthenticatedUser.fromJwtClaims(1L, "admin", "Nguyễn Văn Dũng", UserRole.ADMIN);
+        return AuthenticatedUser.fromUserAccess(new UserAccess(1L, "admin", "Nguyễn Văn Dũng",
+                UserRole.ADMIN, UserStatus.ACTIVE, Set.of(PermissionCodes.USER_ROLE_ASSIGN)));
     }
 
     private static User buildUser(Long id, String username, UserRole role, UserStatus status) {
@@ -84,7 +93,7 @@ class UserServiceTest {
                 .passwordHash("$2a$12$hashed")
                 .fullName("User " + username)
                 .phone("090510000" + id)
-                .role(role)
+                .role(Role.builder().code(role).name(role.name()).build())
                 .status(status)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
@@ -160,6 +169,8 @@ class UserServiceTest {
     @Test
     void createUser_internalStaff_hashesPasswordSavesAndAudits() {
         User adminRef = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(roleRepository.findByCode(UserRole.SALES))
+                .thenReturn(Optional.of(Role.builder().code(UserRole.SALES).name("Sales").build()));
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
         when(userRepository.getReferenceById(1L)).thenReturn(adminRef);
         when(userRepository.existsByUsernameIgnoreCase("sales02")).thenReturn(false);
@@ -205,6 +216,8 @@ class UserServiceTest {
     @Test
     void createUser_driverWithProfile_savesUserDriverAndAudits() {
         User adminRef = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(roleRepository.findByCode(UserRole.DRIVER))
+                .thenReturn(Optional.of(Role.builder().code(UserRole.DRIVER).name("Driver").build()));
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
         when(userRepository.getReferenceById(1L)).thenReturn(adminRef);
         when(userRepository.existsByUsernameIgnoreCase("driver03")).thenReturn(false);
@@ -281,9 +294,12 @@ class UserServiceTest {
         User target = buildUser(2L, "sales01", UserRole.SALES, UserStatus.ACTIVE);
         User adminRef = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
 
-        when(userRepository.findById(2L)).thenReturn(Optional.of(target));
+        when(userRepository.findForUpdateById(2L)).thenReturn(Optional.of(target));
         when(userRepository.existsByEmailIgnoreCaseAndIdNot("sales01@dunghien-vlxd.vn", 2L)).thenReturn(false);
+        when(currentUserProvider.getCurrentUser()).thenReturn(mockAdmin());
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
+        when(roleRepository.findByCode(UserRole.DISPATCHER))
+                .thenReturn(Optional.of(Role.builder().code(UserRole.DISPATCHER).name("Dispatcher").build()));
         when(userRepository.getReferenceById(1L)).thenReturn(adminRef);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -312,11 +328,49 @@ class UserServiceTest {
     }
 
     @Test
+    void updateUser_whenRoleChangesWithoutPermission_rejectsTheUpdate() {
+        // Arrange
+        User target = buildUser(2L, "sales01", UserRole.SALES, UserStatus.ACTIVE);
+        when(userRepository.findForUpdateById(2L)).thenReturn(Optional.of(target));
+        when(currentUserProvider.getCurrentUser()).thenReturn(
+                AuthenticatedUser.fromJwtClaims(1L, "admin", "Admin", UserRole.ADMIN));
+        UpdateUserRequest request = new UpdateUserRequest(
+                "Sales", target.getEmail(), null, null, UserRole.DISPATCHER, null);
+
+        // Act
+        Runnable update = () -> userService.updateUser(2L, request);
+
+        // Assert
+        assertThatThrownBy(update::run).isInstanceOfSatisfying(BusinessException.class,
+                exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.ACCESS_DENIED));
+        assertThat(target.getRole().getCode()).isEqualTo(UserRole.SALES);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void assignRole_whenDemotingLastActiveAdmin_preservesTheRole() {
+        // Arrange
+        User target = buildUser(9L, "admin2", UserRole.ADMIN, UserStatus.ACTIVE);
+        when(userRepository.findForUpdateById(9L)).thenReturn(Optional.of(target));
+        when(currentUserProvider.getCurrentUserId()).thenReturn(1L);
+        when(roleRepository.findForUpdateByCode(UserRole.ADMIN)).thenReturn(Optional.of(target.getRole()));
+        when(userRepository.countByRoleCodeAndStatus(UserRole.ADMIN, UserStatus.ACTIVE)).thenReturn(1L);
+
+        // Act
+        Runnable assign = () -> userService.assignRole(9L, UserRole.ACCOUNTANT);
+
+        // Assert
+        assertThatThrownBy(assign::run).isInstanceOfSatisfying(BusinessException.class,
+                exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BUSINESS_RULE_VIOLATION));
+        assertThat(target.getRole().getCode()).isEqualTo(UserRole.ADMIN);
+    }
+
+    @Test
     void updateUser_selfDemoteAdmin_throwsBusinessRuleViolation() {
         User admin = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(userRepository.findForUpdateById(1L)).thenReturn(Optional.of(admin));
         when(userRepository.existsByEmailIgnoreCaseAndIdNot("admin@dunghien-vlxd.vn", 1L)).thenReturn(false);
-        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
+        when(currentUserProvider.getCurrentUser()).thenReturn(mockAdmin());
 
         UpdateUserRequest req = new UpdateUserRequest(
                 "Admin", "admin@dunghien-vlxd.vn", null, null, UserRole.SALES, null
@@ -331,10 +385,11 @@ class UserServiceTest {
     @Test
     void updateUser_demoteLastActiveAdmin_throwsBusinessRuleViolation() {
         User otherAdmin = buildUser(9L, "admin2", UserRole.ADMIN, UserStatus.ACTIVE);
-        when(userRepository.findById(9L)).thenReturn(Optional.of(otherAdmin));
+        when(userRepository.findForUpdateById(9L)).thenReturn(Optional.of(otherAdmin));
         when(userRepository.existsByEmailIgnoreCaseAndIdNot("admin2@dunghien-vlxd.vn", 9L)).thenReturn(false);
-        when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
-        when(userRepository.countByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE)).thenReturn(1L);
+        when(currentUserProvider.getCurrentUser()).thenReturn(mockAdmin());
+        when(roleRepository.findForUpdateByCode(UserRole.ADMIN)).thenReturn(Optional.of(otherAdmin.getRole()));
+        when(userRepository.countByRoleCodeAndStatus(UserRole.ADMIN, UserStatus.ACTIVE)).thenReturn(1L);
 
         UpdateUserRequest req = new UpdateUserRequest(
                 "Admin 2", "admin2@dunghien-vlxd.vn", null, null, UserRole.ACCOUNTANT, null
@@ -351,7 +406,7 @@ class UserServiceTest {
         User sales = buildUser(2L, "sales01", UserRole.SALES, UserStatus.ACTIVE);
         User adminRef = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
 
-        when(userRepository.findById(2L)).thenReturn(Optional.of(sales));
+        when(userRepository.findForUpdateById(2L)).thenReturn(Optional.of(sales));
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
         when(userRepository.getReferenceById(1L)).thenReturn(adminRef);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -383,7 +438,7 @@ class UserServiceTest {
     @Test
     void lockUser_selfLock_throwsBusinessRuleViolation() {
         User admin = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
-        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(userRepository.findForUpdateById(1L)).thenReturn(Optional.of(admin));
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
 
         assertThatThrownBy(() -> userService.lockUser(1L, "Test tự khóa"))
@@ -397,7 +452,7 @@ class UserServiceTest {
         User sales = buildUser(2L, "sales01", UserRole.SALES, UserStatus.LOCKED);
         User adminRef = buildUser(1L, "admin", UserRole.ADMIN, UserStatus.ACTIVE);
 
-        when(userRepository.findById(2L)).thenReturn(Optional.of(sales));
+        when(userRepository.findForUpdateById(2L)).thenReturn(Optional.of(sales));
         when(currentUserProvider.getCurrentUserOptional()).thenReturn(Optional.of(mockAdmin()));
         when(userRepository.getReferenceById(1L)).thenReturn(adminRef);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -419,7 +474,7 @@ class UserServiceTest {
     @Test
     void unlockUser_alreadyActive_throwsInvalidStateTransition() {
         User sales = buildUser(2L, "sales01", UserRole.SALES, UserStatus.ACTIVE);
-        when(userRepository.findById(2L)).thenReturn(Optional.of(sales));
+        when(userRepository.findForUpdateById(2L)).thenReturn(Optional.of(sales));
 
         assertThatThrownBy(() -> userService.unlockUser(2L, "Mở khóa"))
                 .isInstanceOf(BusinessException.class)
