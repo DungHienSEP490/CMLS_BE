@@ -1,9 +1,12 @@
 package com.fpt.cmls.modules.user.repository;
 
 import com.fpt.cmls.modules.user.model.entity.User;
+import com.fpt.cmls.modules.user.model.enums.UserRole;
+import com.fpt.cmls.modules.user.model.enums.UserStatus;
 import com.fpt.cmls.modules.user.repository.projection.UserAccessRow;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +16,15 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificationExecutor<User> {
+
+    boolean existsByUsernameIgnoreCase(String username);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
+
+    long countByRoleCodeAndStatus(UserRole roleCode, UserStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findForUpdateById(Long id);
