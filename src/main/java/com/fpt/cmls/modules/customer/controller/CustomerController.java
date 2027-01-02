@@ -36,28 +36,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/customers")
 @RequiredArgsConstructor
 @Validated
-@Tag(name = "Customers", description = "Quản lý danh sách khách hàng và hạn mức công nợ (FE-15..23)")
+@Tag(name = "Customers", description = "Manage customer profiles and credit limits")
 public class CustomerController {
 
         private final CustomerService customerService;
 
         @GetMapping
         @PreAuthorize("hasAnyRole('ADMIN', 'SALES', 'ACCOUNTANT')")
-        @Operation(summary = "[FE-15] Lấy danh sách khách hàng (tìm kiếm & lọc theo phân hạng)", description = "Hỗ trợ tìm kiếm không phân biệt hoa/thường theo mã KH, tên, công ty, SĐT, email, mã số thuế và lọc theo phân hạng (RETAIL, CONTRACTOR, AGENT) hoặc trạng thái (ACTIVE, INACTIVE).")
+        @Operation(summary = "List customers (search & filter by tier)", description = "Supports case-insensitive search by customer code, name, company name, phone, email, or tax code, and filtering by customer tier (RETAIL, CONTRACTOR, AGENT) or status (ACTIVE, INACTIVE).")
         public ResponseEntity<ApiResponse<PageResponse<CustomerListItemResponse>>> getCustomers(
-                        @Parameter(description = "Từ khóa tìm kiếm (mã KH, tên, tên công ty, SĐT, email, mã số thuế)") @RequestParam(required = false) String search,
-
-                        @Parameter(description = "Phân hạng khách hàng: RETAIL | CONTRACTOR | AGENT") @RequestParam(required = false) CustomerTier tier,
-
-                        @Parameter(description = "Trạng thái khách hàng: ACTIVE | INACTIVE") @RequestParam(required = false) CustomerStatus status,
-
-                        @Parameter(description = "Số trang (bắt đầu từ 0)") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Số trang phải lớn hơn hoặc bằng 0") int page,
-
-                        @Parameter(description = "Số bản ghi mỗi trang (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Kích thước trang phải lớn hơn hoặc bằng 1") @Max(value = 100, message = "Kích thước trang tối đa là 100") int size,
-
-                        @Parameter(description = "Trường sắp xếp: id, customerCode, name, tier, creditLimit, currentDebt, paymentTermDays, status, createdAt, updatedAt") @RequestParam(defaultValue = "createdAt") String sortBy,
-
-                        @Parameter(description = "Chiều sắp xếp: asc | desc") @RequestParam(defaultValue = "desc") String sortDir) {
+                        @Parameter(description = "Search keyword (customer code, name, company name, phone, email, or tax code)") @RequestParam(required = false) String search,
+                        @Parameter(description = "Customer tier: RETAIL | CONTRACTOR | AGENT") @RequestParam(required = false) CustomerTier tier,
+                        @Parameter(description = "Customer status: ACTIVE | INACTIVE") @RequestParam(required = false) CustomerStatus status,
+                        @Parameter(description = "Page index (0-based)") @RequestParam(defaultValue = "0") @Min(value = 0, message = "Số trang phải lớn hơn hoặc bằng 0") int page,
+                        @Parameter(description = "Page size (1..100)") @RequestParam(defaultValue = "20") @Min(value = 1, message = "Kích thước trang phải lớn hơn hoặc bằng 1") @Max(value = 100, message = "Kích thước trang tối đa là 100") int size,
+                        @Parameter(description = "Sort field: id, customerCode, name, tier, creditLimit, currentDebt, paymentTermDays, status, createdAt, updatedAt") @RequestParam(defaultValue = "createdAt") String sortBy,
+                        @Parameter(description = "Sort direction: asc | desc") @RequestParam(defaultValue = "desc") String sortDir) {
                 PageResponse<CustomerListItemResponse> response = customerService.getCustomers(
                                 search,
                                 tier,
@@ -66,49 +60,49 @@ public class CustomerController {
                                 size,
                                 sortBy,
                                 sortDir);
-                return ResponseEntity.ok(ApiResponse.ok(response, "Lấy danh sách khách hàng thành công"));
+                return ResponseEntity.ok(ApiResponse.ok(response, "Customer list retrieved successfully"));
         }
 
         @GetMapping("/{id}")
         @PreAuthorize("hasAnyRole('ADMIN', 'SALES', 'ACCOUNTANT')")
-        @Operation(summary = "[FE-16] Xem chi tiết hồ sơ khách hàng, địa điểm giao hàng và tổng hợp công nợ", description = "Trả về thông tin chi tiết khách hàng, danh sách địa điểm công trình (mặc định & đang hoạt động lên trước) và tổng hợp công nợ lũy kế từ view v_customer_debt_summary.")
+        @Operation(summary = "Get customer profile detail, delivery sites, and debt summary", description = "Returns detailed customer profile, delivery sites (default and active sites first), and cumulative debt summary from view v_customer_debt_summary.")
         public ResponseEntity<ApiResponse<CustomerDetailResponse>> getCustomerDetail(
-                        @Parameter(description = "ID khách hàng (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id) {
+                        @Parameter(description = "Customer ID (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id) {
                 CustomerDetailResponse response = customerService.getCustomerDetail(id);
-                return ResponseEntity.ok(ApiResponse.ok(response, "Lấy chi tiết khách hàng thành công"));
+                return ResponseEntity.ok(ApiResponse.ok(response, "Customer details retrieved successfully"));
         }
 
         @PostMapping
         @PreAuthorize("hasAnyRole('ADMIN', 'SALES')")
-        @Operation(summary = "[FE-17] Tạo mới hồ sơ khách hàng", description = "Tạo hồ sơ khách hàng mới với thông tin liên hệ, phân hạng (RETAIL, CONTRACTOR, AGENT) và hạn mức công nợ ban đầu (currentDebt luôn khởi tạo bằng 0 ở DB).")
+        @Operation(summary = "Create a new customer profile", description = "Creates a new customer profile with contact details, tier (RETAIL, CONTRACTOR, AGENT), and initial credit limit (currentDebt is always initialized to 0 in DB).")
         public ResponseEntity<ApiResponse<CustomerListItemResponse>> createCustomer(
                         @Valid @RequestBody CreateCustomerRequest request) {
                 CustomerListItemResponse response = customerService.createCustomer(request);
                 return ResponseEntity
                                 .status(HttpStatus.CREATED)
-                                .body(ApiResponse.ok(response, "Tạo khách hàng mới thành công"));
+                                .body(ApiResponse.ok(response, "Customer created successfully"));
         }
 
         @PutMapping("/{id}")
         @PreAuthorize("hasAnyRole('ADMIN', 'SALES')")
-        @Operation(summary = "[FE-18] Cập nhật hồ sơ và thông tin liên hệ khách hàng", description = "Cập nhật thông tin hồ sơ, liên hệ và phân hạng khách hàng. Không thay đổi số dư công nợ hoặc hạn mức tín dụng.")
+        @Operation(summary = "Update customer profile and contact information", description = "Updates customer profile, contact information, and tier. Does not modify current debt balance or credit limit.")
         public ResponseEntity<ApiResponse<CustomerListItemResponse>> updateCustomer(
-                        @Parameter(description = "ID khách hàng (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id,
+                        @Parameter(description = "Customer ID (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id,
                         @Valid @RequestBody UpdateCustomerRequest request) {
                 CustomerListItemResponse response = customerService.updateCustomer(id, request);
-                return ResponseEntity.ok(ApiResponse.ok(response, "Cập nhật thông tin khách hàng thành công"));
+                return ResponseEntity.ok(ApiResponse.ok(response, "Customer updated successfully"));
         }
 
         @PatchMapping("/{id}/status")
         @PreAuthorize("hasAnyRole('ADMIN', 'SALES')")
-        @Operation(summary = "[FE-19] Ngừng hoạt động hoặc kích hoạt lại tài khoản khách hàng", description = "Chuyển trạng thái khách hàng giữa ACTIVE và INACTIVE kèm ghi nhận nhật ký kiểm toán (audit_logs).")
+        @Operation(summary = "Deactivate or reactivate a customer account", description = "Transitions customer status between ACTIVE and INACTIVE and records an entry in audit_logs.")
         public ResponseEntity<ApiResponse<CustomerListItemResponse>> updateCustomerStatus(
-                        @Parameter(description = "ID khách hàng (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id,
+                        @Parameter(description = "Customer ID (> 0)") @PathVariable @Positive(message = "ID khách hàng phải lớn hơn 0") Long id,
                         @Valid @RequestBody UpdateCustomerStatusRequest request) {
                 CustomerListItemResponse response = customerService.updateCustomerStatus(id, request);
                 String message = response.getStatus() == CustomerStatus.INACTIVE
-                                ? "Đã ngừng hoạt động tài khoản khách hàng"
-                                : "Đã kích hoạt lại tài khoản khách hàng";
+                                ? "Customer account deactivated successfully"
+                                : "Customer account reactivated successfully";
                 return ResponseEntity.ok(ApiResponse.ok(response, message));
         }
 
